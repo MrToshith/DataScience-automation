@@ -8,29 +8,35 @@ class EDAService:
     @staticmethod
     def generate_eda(df: pd.DataFrame, target_column: str, problem_type: str) -> Dict[str, Any]:
         """
-        Computes accurate, chart-ready data for the frontend:
+        Computes accurate, chart-ready, task-relevant data for the frontend:
         1. Target distribution
-        2. Numeric distributions
+        2. Relevance-ranked Numeric distributions
         3. Correlation matrix & top correlations
         4. Feature vs Target relationships
         5. Key findings
         """
         findings: List[str] = []
+        clean_df = df.dropna(subset=[target_column]).copy()
         
         # 1. Target Distribution
-        target_series = df[target_column].dropna()
+        target_series = clean_df[target_column]
         target_dist = EDAService._compute_target_dist(target_series, problem_type, findings, target_column)
 
-        # 2. Correlation Matrix
-        numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
-        corr_data, top_correlations = EDAService._compute_correlations(df, numeric_cols, target_column, problem_type, findings)
-
-        # 3. Numeric Distributions (Top 4 most relevant)
+        # 2. Rank Numeric Features by Target Association
+        numeric_cols = clean_df.select_dtypes(include=[np.number]).columns.tolist()
         numeric_features = [c for c in numeric_cols if c != target_column]
-        numeric_distributions = EDAService._compute_numeric_distributions(df, numeric_features[:4], findings)
+        
+        ranked_numeric = EDAService._rank_numeric_features(clean_df, numeric_features, target_column, problem_type)
 
-        # 4. Feature vs Target Relationships
-        feature_vs_target = EDAService._compute_feature_vs_target(df, target_column, problem_type, numeric_features, findings)
+        # 3. Correlation Matrix (Top relevant columns)
+        corr_cols = ([target_column] if target_column in numeric_cols else []) + ranked_numeric[:8]
+        corr_data, top_correlations = EDAService._compute_correlations(clean_df, corr_cols, target_column, problem_type, findings)
+
+        # 4. Numeric Distributions (Top 4 most relevant)
+        numeric_distributions = EDAService._compute_numeric_distributions(clean_df, ranked_numeric[:4], findings)
+
+        # 5. Feature vs Target Relationships
+        feature_vs_target = EDAService._compute_feature_vs_target(clean_df, target_column, problem_type, ranked_numeric, findings)
 
         return sanitize_for_json({
             "target_column": target_column,
@@ -42,6 +48,37 @@ class EDAService:
             "feature_vs_target": feature_vs_target,
             "findings": findings[:5]
         })
+
+    @staticmethod
+    def _rank_numeric_features(df: pd.DataFrame, numeric_features: List[str], target_column: str, problem_type: str) -> List[str]:
+        """Ranks numeric features by their statistical association with the target."""
+        if not numeric_features:
+            return []
+
+        scores = []
+        for col in numeric_features:
+            sub = df[[col, target_column]].dropna()
+            if len(sub) < 5:
+                scores.append((col, 0.0))
+                continue
+
+            if problem_type == "regression":
+                corr = abs(float(sub[col].corr(sub[target_column]))) if sub[col].std() > 0 and sub[target_column].std() > 0 else 0.0
+                scores.append((col, corr if not np.isnan(corr) else 0.0))
+            else:
+                # Classification: compute between-group variance vs within-group variance
+                try:
+                    grouped = sub.groupby(target_column)[col].mean()
+                    overall_mean = sub[col].mean()
+                    between_var = float(grouped.var()) if len(grouped) > 1 else 0.0
+                    std = float(sub[col].std())
+                    ratio = (between_var / (std + 1e-5)) if std > 0 else 0.0
+                    scores.append((col, ratio))
+                except Exception:
+                    scores.append((col, 0.0))
+
+        scores.sort(key=lambda x: x[1], reverse=True)
+        return [s[0] for s in scores]
 
     @staticmethod
     def _compute_target_dist(target_series: pd.Series, problem_type: str, findings: List[str], target_name: str) -> Dict[str, Any]:
@@ -57,7 +94,7 @@ class EDAService:
             if len(counts) >= 2:
                 max_ratio = counts.iloc[0] / max(counts.iloc[-1], 1)
                 if max_ratio > 3.0:
-                    findings.append(f"Target '{target_name}' exhibits class imbalance (majority class '{counts.index[0]}' represents {round((counts.iloc[0]/total)*100, 1)}% of samples).")
+                    findings.append(f"Target '{target_name}' exhibits significant class imbalance (majority class '{counts.index[0]}' accounts for {round((counts.iloc[0]/total)*100, 1)}% of samples).")
                 else:
                     findings.append(f"Target '{target_name}' is relatively well-balanced across {len(counts)} distinct classes.")
             
@@ -85,7 +122,7 @@ class EDAService:
             std_val = float(clean_num.std()) if len(clean_num) > 1 else 0.0
             skew_val = float(clean_num.skew()) if len(clean_num) > 2 else 0.0
 
-            findings.append(f"Target '{target_name}' continuous distribution has Mean={mean_val:.2f}, Median={median_val:.2f}, and Skewness={skew_val:.2f}.")
+            findings.append(f"Target '{target_name}' continuous distribution exhibits Mean={mean_val:.2f}, Median={median_val:.2f}, and Skewness={skew_val:.2f}.")
 
             return {
                 "type": "regression",
@@ -101,49 +138,46 @@ class EDAService:
             }
 
     @staticmethod
-    def _compute_correlations(df: pd.DataFrame, numeric_cols: List[str], target_column: str, problem_type: str, findings: List[str]):
-        if len(numeric_cols) < 2:
+    def _compute_correlations(df: pd.DataFrame, cols: List[str], target_column: str, problem_type: str, findings: List[str]):
+        if len(cols) < 2:
             return {"columns": [], "matrix": []}, []
 
-        # Limit to 10 most relevant numeric columns for clean heatmap
-        selected_cols = numeric_cols[:10]
-        sub_df = df[selected_cols].dropna()
+        sub_df = df[cols].dropna()
         if len(sub_df) < 5:
             return {"columns": [], "matrix": []}, []
 
         corr = sub_df.corr().fillna(0)
         
         matrix = []
-        for i, row_col in enumerate(selected_cols):
+        for i, row_col in enumerate(cols):
             row_data = {"feature": row_col}
-            for j, col_name in enumerate(selected_cols):
+            for j, col_name in enumerate(cols):
                 row_data[col_name] = round(float(corr.iloc[i, j]), 3)
             matrix.append(row_data)
 
         # Top correlated pairs
         pairs = []
-        for i in range(len(selected_cols)):
-            for j in range(i + 1, len(selected_cols)):
-                c1, c2 = selected_cols[i], selected_cols[j]
+        for i in range(len(cols)):
+            for j in range(i + 1, len(cols)):
+                c1, c2 = cols[i], cols[j]
                 val = float(corr.loc[c1, c2])
                 pairs.append({"feature_1": c1, "feature_2": c2, "correlation": round(val, 3), "abs_corr": abs(val)})
 
         pairs.sort(key=lambda x: x["abs_corr"], reverse=True)
         top_pairs = pairs[:5]
 
-        if top_pairs and top_pairs[0]["abs_corr"] > 0.6:
+        if top_pairs and top_pairs[0]["abs_corr"] > 0.65:
             p = top_pairs[0]
             findings.append(f"Strong collinearity detected between '{p['feature_1']}' and '{p['feature_2']}' (r = {p['correlation']}).")
 
-        # If regression, find top target correlation
-        if problem_type == "regression" and target_column in selected_cols:
+        if problem_type == "regression" and target_column in cols:
             target_corrs = corr[target_column].drop(labels=[target_column], errors="ignore")
             if len(target_corrs) > 0:
                 best_corr_feat = target_corrs.abs().idxmax()
                 best_val = round(float(target_corrs[best_corr_feat]), 3)
-                findings.append(f"Feature '{best_corr_feat}' shows the strongest linear relationship with target '{target_column}' (r = {best_val}).")
+                findings.append(f"Feature '{best_corr_feat}' has the strongest linear association with '{target_column}' (r = {best_val}).")
 
-        return {"columns": selected_cols, "matrix": matrix}, top_pairs
+        return {"columns": cols, "matrix": matrix}, top_pairs
 
     @staticmethod
     def _compute_numeric_distributions(df: pd.DataFrame, numeric_features: List[str], findings: List[str]) -> List[Dict[str, Any]]:
@@ -161,7 +195,7 @@ class EDAService:
                 })
             skew = float(series.skew()) if len(series) > 2 else 0.0
             if abs(skew) > 1.8:
-                findings.append(f"Feature '{col}' exhibits significant positive/negative skewness ({skew:.2f}).")
+                findings.append(f"Feature '{col}' exhibits pronounced skewness ({skew:.2f}) requiring transformation consideration.")
 
             results.append({
                 "feature": col,
@@ -181,9 +215,8 @@ class EDAService:
         clean_df = df.dropna(subset=[target_column])
 
         if problem_type == "classification":
-            # For top 2 numeric features, compute mean and median per class
+            # For top 3 ranked numeric features, compute mean and median per class
             num_breakdown = []
-            classes = [str(c) for c in clean_df[target_column].unique()][:5]
             for col in numeric_features[:3]:
                 grouped = clean_df.groupby(target_column)[col].agg(["mean", "median", "std"]).reset_index()
                 class_points = []
@@ -199,7 +232,7 @@ class EDAService:
                 })
             result["numeric_vs_class"] = num_breakdown
 
-            # Categorical feature vs class
+            # Ranked categorical features vs class
             cat_cols = [c for c in df.select_dtypes(include=["object", "category"]).columns if c != target_column]
             cat_breakdown = []
             for col in cat_cols[:2]:

@@ -2,10 +2,9 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Optional
 from pathlib import Path
 
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -41,17 +40,24 @@ class ModelingService:
         df_test: pd.DataFrame,
         target_column: str,
         problem_type: str,
-        run_id: str
+        run_id: str,
+        excluded_features: Optional[List[str]] = None
     ) -> Dict[str, Any]:
         """
-        Trains baseline and multiple candidate models, evaluates on untouched test split,
-        and saves winning pipeline to disk.
+        Trains baseline and multiple candidate models on holdout splits.
+        Supports controlled feature exclusion for ablation experiments.
         """
+        excluded = set(excluded_features or [])
+
         # Separate X and y
-        X_train = df_train.drop(columns=[target_column])
+        drop_cols = [target_column] + [c for c in df_train.columns if c in excluded]
+        X_train = df_train.drop(columns=[c for c in drop_cols if c in df_train.columns])
         y_train = df_train[target_column]
-        X_test = df_test.drop(columns=[target_column])
+        X_test = df_test.drop(columns=[c for c in drop_cols if c in df_test.columns])
         y_test = df_test[target_column]
+
+        if X_train.shape[1] == 0:
+            raise ValueError("No usable features remain after feature exclusions.")
 
         # Identify feature types
         numeric_features = X_train.select_dtypes(include=[np.number]).columns.tolist()
@@ -77,11 +83,11 @@ class ModelingService:
 
         if problem_type == "classification":
             return ModelingService._run_classification(
-                preprocessor, X_train, y_train, X_test, y_test, numeric_features, categorical_features, run_id
+                preprocessor, X_train, y_train, X_test, y_test, numeric_features, categorical_features, run_id, excluded_features
             )
         else:
             return ModelingService._run_regression(
-                preprocessor, X_train, y_train, X_test, y_test, numeric_features, categorical_features, run_id
+                preprocessor, X_train, y_train, X_test, y_test, numeric_features, categorical_features, run_id, excluded_features
             )
 
     @staticmethod
@@ -93,27 +99,25 @@ class ModelingService:
         y_test: pd.Series,
         numeric_features: List[str],
         categorical_features: List[str],
-        run_id: str
+        run_id: str,
+        excluded_features: Optional[List[str]] = None
     ) -> Dict[str, Any]:
         classes = list(np.unique(y_train))
         num_classes = len(classes)
 
-        # Baseline
-        dummy = Pipeline([
-            ("preprocessor", preprocessor),
-            ("model", DummyClassifier(strategy="most_frequent"))
-        ])
-        dummy.fit(X_train, y_train)
-        dummy_preds = dummy.predict(X_test)
-        baseline_acc = float(accuracy_score(y_test, dummy_preds))
-        baseline_f1 = float(f1_score(y_test, dummy_preds, average="macro", zero_division=0))
+        # Baseline: True majority class determination
+        majority_class = y_train.value_counts().idxmax()
+        majority_count = (y_test == majority_class).sum()
+        baseline_acc = float(accuracy_score(y_test, [majority_class] * len(y_test)))
+        baseline_f1 = float(f1_score(y_test, [majority_class] * len(y_test), average="macro", zero_division=0))
 
         baseline_info = {
-            "strategy": "Most Frequent Class Baseline",
+            "strategy": f"Most Frequent Class Baseline ('{majority_class}')",
+            "majority_class": str(majority_class),
             "metric": "Accuracy",
             "score": round(baseline_acc, 4),
             "macro_f1": round(baseline_f1, 4),
-            "description": f"Always predicts majority class ({classes[0] if classes else 'N/A'})."
+            "description": f"Always predicts majority class '{majority_class}'."
         }
 
         # Candidate Models
@@ -157,7 +161,6 @@ class ModelingService:
 
             # Confusion matrix
             cm = confusion_matrix(y_test, preds, labels=classes)
-            cm_list = cm.tolist()
 
             res_dict = {
                 "model_name": name,
@@ -171,12 +174,12 @@ class ModelingService:
                 },
                 "confusion_matrix": {
                     "labels": [str(c) for c in classes],
-                    "matrix": cm_list
+                    "matrix": cm.tolist()
                 }
             }
             model_results.append(res_dict)
 
-            # Ranking metric: Macro F1
+            # Primary ranking metric: Macro F1
             if f1 > best_score:
                 best_score = f1
                 best_pipeline = pipe
@@ -186,11 +189,11 @@ class ModelingService:
         best_acc = best_model_data["metrics"]["accuracy"]
         improvement_pp = round((best_acc - baseline_acc) * 100, 2)
 
-        # Baseline interpretation
+        # Honest baseline delta interpretation
         if baseline_acc >= 0.90 and improvement_pp < 1.0:
-            baseline_interp = f"The model provides a small +{improvement_pp} percentage points improvement over the naive majority baseline ({baseline_acc*100:.1f}%). Macro F1 ({best_model_data['metrics']['macro_f1']}) serves as the primary metric for assessing balanced class discernment."
+            baseline_interp = f"The champion model provides a small +{improvement_pp} percentage points improvement over the naive majority baseline ({baseline_acc*100:.1f}%). Macro F1 ({best_model_data['metrics']['macro_f1']}) serves as the primary metric for assessing balanced minority class discrimination."
         else:
-            baseline_interp = f"The champion model demonstrates a +{improvement_pp} percentage points accuracy improvement over the naive majority baseline ({baseline_acc*100:.1f}%)."
+            baseline_interp = f"The champion model demonstrates a +{improvement_pp} percentage points accuracy gain over the naive majority baseline ({baseline_acc*100:.1f}%)."
 
         # Feature Importance
         feature_importance = ExplainabilityService.extract_feature_importance(
@@ -209,6 +212,7 @@ class ModelingService:
             "improvement_percentage_points": improvement_pp,
             "baseline_interpretation": baseline_interp,
             "feature_importance": feature_importance,
+            "excluded_features": excluded_features or [],
             "training_features": {
                 "numeric": numeric_features,
                 "categorical": categorical_features,
@@ -226,7 +230,8 @@ class ModelingService:
         y_test: pd.Series,
         numeric_features: List[str],
         categorical_features: List[str],
-        run_id: str
+        run_id: str,
+        excluded_features: Optional[List[str]] = None
     ) -> Dict[str, Any]:
         # Baseline
         dummy = Pipeline([
@@ -245,7 +250,7 @@ class ModelingService:
             "score": round(baseline_rmse, 4),
             "mae": round(baseline_mae, 4),
             "r2": round(baseline_r2, 4),
-            "description": f"Always predicts overall mean value ({float(y_train.mean()):.2f})."
+            "description": f"Always predicts overall target mean ({float(y_train.mean()):.2f})."
         }
 
         # Candidate Models
@@ -275,13 +280,20 @@ class ModelingService:
             rmse = float(np.sqrt(mean_squared_error(y_test, preds)))
             r2 = float(r2_score(y_test, preds))
 
+            # Calculate residuals
+            residuals = (y_test - preds).values
+            residual_mean = float(np.mean(residuals))
+            residual_std = float(np.std(residuals))
+
             res_dict = {
                 "model_name": name,
                 "train_time_ms": train_time_ms,
                 "metrics": {
                     "rmse": round(rmse, 4),
                     "mae": round(mae, 4),
-                    "r2": round(r2, 4)
+                    "r2": round(r2, 4),
+                    "residual_mean": round(residual_mean, 2),
+                    "residual_std": round(residual_std, 2)
                 }
             }
             model_results.append(res_dict)
@@ -294,7 +306,7 @@ class ModelingService:
 
         # Error reduction vs baseline
         error_reduction_pct = round(((baseline_rmse - best_model_data["metrics"]["rmse"]) / max(baseline_rmse, 0.0001)) * 100, 2)
-        baseline_interp = f"Champion model reduces prediction error by {error_reduction_pct}% relative to the baseline mean regressor (RMSE: {best_model_data['metrics']['rmse']} vs {baseline_rmse:.2f})."
+        baseline_interp = f"The champion model reduces prediction error by {error_reduction_pct}% relative to the baseline mean regressor (RMSE: {best_model_data['metrics']['rmse']} vs {baseline_rmse:.2f})."
 
         # Feature Importance
         feature_importance = ExplainabilityService.extract_feature_importance(
@@ -313,6 +325,7 @@ class ModelingService:
             "error_reduction_percentage": error_reduction_pct,
             "baseline_interpretation": baseline_interp,
             "feature_importance": feature_importance,
+            "excluded_features": excluded_features or [],
             "training_features": {
                 "numeric": numeric_features,
                 "categorical": categorical_features,

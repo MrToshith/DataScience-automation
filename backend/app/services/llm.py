@@ -7,103 +7,118 @@ from typing import Dict, Any, Optional, List
 logger = logging.getLogger(__name__)
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-DEFAULT_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+REQUIRED_AGENTIC_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 
 
 class LLMService:
-    def __init__(self, base_url: str = OLLAMA_BASE_URL, default_model: str = DEFAULT_MODEL):
+    def __init__(self, base_url: str = OLLAMA_BASE_URL, default_model: str = REQUIRED_AGENTIC_MODEL):
         self.base_url = base_url.rstrip("/")
         self.default_model = default_model
-        self._cached_available_model: Optional[str] = None
         self._is_online: Optional[bool] = None
+        self._installed_models: List[str] = []
+        self._agentic_ready: bool = False
 
     def check_health(self) -> Dict[str, Any]:
-        """Checks if local Ollama is available and returns list of installed models."""
+        """
+        Checks if local Ollama is reachable and whether the REQUIRED model (llama3.1:8b) is installed.
+        Does NOT substitute another model for Agentic mode.
+        """
         try:
-            res = requests.get(f"{self.base_url}/api/tags", timeout=0.8)
+            res = requests.get(f"{self.base_url}/api/tags", timeout=1.0)
             if res.status_code == 200:
                 data = res.json()
                 models = [m.get("name") for m in data.get("models", [])]
-                chosen = self.default_model if self.default_model in models else (models[0] if models else self.default_model)
-                self._cached_available_model = chosen
+                self._installed_models = models
                 self._is_online = True
-                return {"available": True, "models": models, "active_model": chosen}
+                # Exact match or tag match for llama3.1:8b
+                has_exact = any(self.default_model in m for m in models)
+                self._agentic_ready = has_exact
+                return {
+                    "available": True,
+                    "ollama_online": True,
+                    "agentic_ready": self._agentic_ready,
+                    "configured_model": self.default_model,
+                    "installed_models": models,
+                    "active_model": self.default_model if self._agentic_ready else None
+                }
         except Exception:
             pass
+
         self._is_online = False
-        return {"available": False, "models": [], "active_model": self.default_model}
+        self._agentic_ready = False
+        self._installed_models = []
+        return {
+            "available": False,
+            "ollama_online": False,
+            "agentic_ready": False,
+            "configured_model": self.default_model,
+            "installed_models": [],
+            "active_model": None
+        }
 
-    def generate(self, prompt: str, system_prompt: str = "", model: Optional[str] = None, max_retries: int = 1) -> Optional[str]:
-        """Calls Ollama API with fast failure if offline. Returns None if Ollama is unreachable."""
-        if self._is_online is False:
-            return None
-
-        # Check health quickly if unknown
-        if self._is_online is None:
-            health = self.check_health()
-            if not health["available"]:
-                return None
-
-        target_model = model or self._cached_available_model or self.default_model
+    def generate(self, prompt: str, system_prompt: str = "", model: Optional[str] = None, timeout: float = 12.0) -> Optional[str]:
+        """Calls Ollama API with fast failure if unreachable."""
+        target_model = model or self.default_model
         payload = {
             "model": target_model,
             "prompt": prompt,
-            "system": system_prompt or "You are an expert Data Science Assistant. Provide concise, clear, and professional explanations without hallucinating numbers.",
+            "system": system_prompt or "You are an expert Data Science Assistant. Provide concise, clear, and factual output without hallucinating.",
             "stream": False,
             "options": {
                 "temperature": 0.2,
-                "num_predict": 700
+                "num_predict": 600
             }
         }
         try:
-            res = requests.post(f"{self.base_url}/api/generate", json=payload, timeout=8.0)
+            res = requests.post(f"{self.base_url}/api/generate", json=payload, timeout=timeout)
             if res.status_code == 200:
                 text = res.json().get("response", "").strip()
                 if text:
                     return text
         except Exception as e:
-            logger.debug(f"Ollama generation fallback due to: {e}")
-            self._is_online = False
+            logger.debug(f"Ollama generation call error: {e}")
         return None
 
     def decide_agentic_action(
         self,
         current_state_summary: Dict[str, Any],
         available_actions: List[str],
-        recent_decisions: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        recent_decisions: List[Dict[str, Any]],
+        retry_count: int = 0
+    ) -> Optional[Dict[str, Any]]:
         """
         Agentic Decision Engine:
-        Prompts Ollama (llama3.1:8b) with structured facts to decide the next action in the agentic workflow.
-        Returns structured decision: { "action": str, "reason": str, "next_goal": str }
+        Sends structured factual context to llama3.1:8b and requests a valid JSON action decision.
         """
         prompt = f"""
-You are an autonomous AI Lead Data Scientist orchestrating a data science workflow.
+You are an autonomous AI Principal Data Scientist orchestrating a rigorous data science workflow.
 
-CURRENT WORKFLOW STATE:
-- Dataset Dimensions: {current_state_summary.get('rows')} rows, {current_state_summary.get('columns')} columns
-- Target Variable: {current_state_summary.get('target', 'Not finalized')}
-- Problem Type: {current_state_summary.get('problem_type', 'Not finalized')}
-- Data Hygiene: {current_state_summary.get('missing_pct', 0)}% missing cells, {current_state_summary.get('duplicates', 0)} duplicates
-- Completed Stages: {current_state_summary.get('completed_stages', [])}
-- Observations / Findings: {json.dumps(current_state_summary.get('observations', []), indent=1)}
-- Latest Model Benchmark: {json.dumps(current_state_summary.get('latest_model_summary', {}), indent=1)}
+CURRENT STATE SUMMARY:
+- Dataset: {current_state_summary.get('rows')} rows, {current_state_summary.get('columns')} features
+- Target Column: {current_state_summary.get('target', 'Unspecified')}
+- Task Type: {current_state_summary.get('problem_type', 'Unspecified')}
+- Completed Actions: {json.dumps(current_state_summary.get('completed_actions', []))}
+- Active Observations:
+{json.dumps(current_state_summary.get('observations', []), indent=1)}
+- Latest Model Benchmark:
+{json.dumps(current_state_summary.get('latest_model_summary', {}), indent=1)}
+- Warnings / Risk Signals:
+{json.dumps(current_state_summary.get('warnings', []), indent=1)}
 
-AVAILABLE ACTIONS (Choose EXACTLY ONE from this list):
+ALLOWED ACTIONS (Choose EXACTLY ONE from this list):
 {json.dumps(available_actions, indent=1)}
 
-RECENT DECISION HISTORY:
-{json.dumps([{'action': d.get('action'), 'reason': d.get('reason')} for d in recent_decisions[-3:]], indent=1)}
-
-INSTRUCTIONS:
-1. Choose the most logical next action based on current state.
-2. If near-perfect model accuracy (1.0) or high performance is detected, prioritize 'AUDIT_LEAKAGE'.
-3. If all necessary stages (Understanding, Cleaning, EDA, Feature Engineering, Modeling, Leakage Audit, Explainability) are completed, choose 'BUILD_REPORT' or 'FINISH'.
-4. Do NOT output raw chain-of-thought or markdown formatting. Output ONLY a valid JSON object matching this schema:
+DECISION OBJECTIVES:
+1. Advance the data science pipeline methodically.
+2. If near-perfect model performance (100% / 1.0) or feature dominance is detected, investigate via 'audit_reliability' or 'ablate_suspicious_feature'.
+3. If all stages are complete and audited, select 'build_report' and then 'finish'.
+4. Output ONLY a valid JSON object matching this schema (NO code blocks, NO markdown):
 {{
-  "action": "<EXACT_ACTION_NAME_FROM_LIST>",
-  "reason": "<1-2 sentence concise justification of why this action is chosen>",
-  "next_goal": "<short phrase describing what to achieve next>"
+  "action": "<EXACT_ACTION_NAME_FROM_ALLOWED_LIST>",
+  "arguments": {{}},
+  "objective": "<1-sentence scientific objective>",
+  "user_summary": "<1-sentence clear explanation of why this step is taken>",
+  "confidence": 0.90
 }}
 """
         response = self.generate(
@@ -119,80 +134,26 @@ INSTRUCTIONS:
                 elif "```" in clean:
                     clean = clean.split("```")[1].split("```")[0].strip()
                 data = json.loads(clean)
-                act = data.get("action", "").strip().upper()
-                if act in [a.upper() for a in available_actions]:
-                    # Match exact casing from available_actions
-                    matched = next((a for a in available_actions if a.upper() == act), available_actions[0])
+                act = str(data.get("action", "")).strip().lower()
+                # Verify exact allowed action
+                matched = next((a for a in available_actions if a.lower() == act), None)
+                if matched:
                     return {
                         "action": matched,
-                        "reason": data.get("reason", "Chosen by AI agent based on dataset state."),
-                        "next_goal": data.get("next_goal", "Advance data science workflow.")
+                        "arguments": data.get("arguments", {}),
+                        "objective": data.get("objective", "Advance workflow."),
+                        "user_summary": data.get("user_summary", f"Selected {matched} to advance analysis."),
+                        "confidence": float(data.get("confidence", 0.85))
                     }
             except Exception as e:
-                logger.debug(f"Failed to parse LLM agentic decision: {e}")
+                logger.debug(f"JSON parsing error from LLM response: {e}")
 
-        # Deterministic fallback decision logic if Ollama is unavailable
-        completed = current_state_summary.get("completed_stages", [])
-        if "Understand" not in completed and "UNDERSTAND_DATASET" in available_actions:
-            return {
-                "action": "UNDERSTAND_DATASET",
-                "reason": "Initial schema inspection and column profiling required to understand data structure.",
-                "next_goal": "Inspect feature types and data hygiene."
-            }
-        elif "Frame" not in completed and "FRAME_PREDICTION_TASK" in available_actions:
-            return {
-                "action": "FRAME_PREDICTION_TASK",
-                "reason": "Identify target attribute and determine whether problem is classification or regression.",
-                "next_goal": "Frame machine learning task."
-            }
-        elif "Prepare" not in completed and "PREPARE_DATA" in available_actions:
-            return {
-                "action": "PREPARE_DATA",
-                "reason": "Prune non-predictive ID columns, remove duplicate records, and configure imputation.",
-                "next_goal": "Clean and isolate training data safely."
-            }
-        elif "Explore" not in completed and "EXPLORE_PATTERNS" in available_actions:
-            return {
-                "action": "EXPLORE_PATTERNS",
-                "reason": "Compute target distributions, feature distributions, and Pearson correlation matrices.",
-                "next_goal": "Discover data relationships and potential collinearity."
-            }
-        elif "Engineer" not in completed and "IMPROVE_FEATURES" in available_actions:
-            return {
-                "action": "IMPROVE_FEATURES",
-                "reason": "Examine skewness and categorical cardinalities for mathematically justified transformations.",
-                "next_goal": "Optimize feature representation."
-            }
-        elif "Train" not in completed and "BENCHMARK_MODELS" in available_actions:
-            return {
-                "action": "BENCHMARK_MODELS",
-                "reason": "Train candidate algorithms and naive baseline on holdout partitions.",
-                "next_goal": "Evaluate model generalization performance."
-            }
-        elif "Validate" not in completed and "AUDIT_LEAKAGE" in available_actions:
-            return {
-                "action": "AUDIT_LEAKAGE",
-                "reason": "Audit holdout splits, dominant feature weights, and check for proxy target leakage.",
-                "next_goal": "Verify model sanity and reliability."
-            }
-        elif "Explain" not in completed and "UNDERSTAND_WINNER" in available_actions:
-            return {
-                "action": "UNDERSTAND_WINNER",
-                "reason": "Extract global feature importances and local factor attribution weights.",
-                "next_goal": "Explain top predictive drivers."
-            }
-        elif "Report" not in completed and "BUILD_REPORT" in available_actions:
-            return {
-                "action": "BUILD_REPORT",
-                "reason": "Synthesize end-to-end findings into a comprehensive executive report with recommendations.",
-                "next_goal": "Generate final deliverable."
-            }
-        else:
-            return {
-                "action": "FINISH" if "FINISH" in available_actions else available_actions[0],
-                "reason": "All required data science stages successfully executed and audited.",
-                "next_goal": "Finalize run."
-            }
+        # If malformed and retry < 1, retry with explicit repair prompt
+        if retry_count < 1:
+            repair_prompt = f"Previous response was not valid JSON or chose an unallowed action. Choose EXACTLY ONE from {available_actions} and return valid JSON."
+            return self.decide_agentic_action(current_state_summary, available_actions, recent_decisions, retry_count=retry_count + 1)
+
+        return None
 
     def explain_dataset(self, profile: Dict[str, Any], target: str, problem_type: str) -> str:
         prompt = f"""
@@ -210,7 +171,6 @@ Provide a concise 2-sentence overview of this dataset's structure, data hygiene,
         if response:
             return response
 
-        # Deterministic fallback
         quality_desc = "high quality with minimal missing values" if profile.get('missing_cells_pct', 0) < 1.0 else f"fair quality with {profile.get('missing_cells_pct')}% missing values requiring imputation"
         dup_desc = "no duplicate records detected" if profile.get('duplicate_rows_count', 0) == 0 else f"{profile.get('duplicate_rows_count')} duplicate rows found and handled"
         return (
@@ -248,7 +208,6 @@ Provide a 2-sentence summary explaining why {best_model.get('model_name')} was s
         if response:
             return response
 
-        # Deterministic fallback
         primary_metric = "Macro F1" if problem_type == "classification" else "RMSE"
         score = best_model.get('metrics', {}).get('macro_f1' if problem_type == "classification" else 'rmse', 0)
         baseline_score = baseline.get('score', 0)
@@ -259,11 +218,8 @@ Provide a 2-sentence summary explaining why {best_model.get('model_name')} was s
         )
 
     def generate_report_sections(self, run_data: Dict[str, Any]) -> Dict[str, str]:
-        """Generates rich prose sections for the final autonomous report."""
         dataset = run_data.get("dataset", {})
         analysis = run_data.get("analysis", {})
-        cleaning = run_data.get("cleaning", {})
-        feature_eng = run_data.get("feature_engineering", {})
         best_model = run_data.get("models", {}).get("best_model", {})
         baseline = run_data.get("models", {}).get("baseline", {})
         leakage = run_data.get("leakage", {})
@@ -300,7 +256,6 @@ Return a JSON with keys 'executive_summary' and 'recommendations' (string bullet
             except Exception:
                 pass
 
-        # High-quality deterministic fallback
         exec_summary = (
             f"An end-to-end autonomous machine learning pipeline was executed on the dataset comprising {dataset.get('num_rows', 0):,} records. "
             f"The system successfully framed the task as a {p_type} problem targeting '{target}'. "

@@ -9,6 +9,7 @@ import {
   Sparkles,
   PlusCircle,
   Zap,
+  Activity,
   Bot
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
@@ -16,27 +17,32 @@ import { usePipeline } from '../context/PipelineContext';
 export const Navbar = () => {
   const { currentTab, setCurrentTab, runResult, profile, handleReset, systemStatus } = usePipeline();
 
+  const isAgentic = runResult?.run_mode === 'agentic';
+
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, disabled: !runResult },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, disabled: !runResult },
     { id: 'dataset', label: 'Dataset', icon: Database, disabled: !profile && !runResult },
-    { id: 'eda', label: 'EDA', icon: BarChart3, disabled: !runResult },
+    { id: 'explore', label: 'Explore', icon: BarChart3, disabled: !runResult },
     { id: 'models', label: 'Models', icon: Cpu, disabled: !runResult },
+    { id: 'activity', label: 'Agent Activity', icon: Activity, disabled: !runResult, highlight: isAgentic },
     { id: 'report', label: 'Report', icon: FileText, disabled: !runResult },
     { id: 'predict', label: 'Predict', icon: Sparkles, disabled: !runResult }
   ];
 
-  const targetName = runResult?.analysis?.target_column || profile?.detected_target;
   const problemType = runResult?.analysis?.problem_type || profile?.detected_problem_type;
   const filename = runResult?.dataset?.filename || profile?.filename;
   const runMode = runResult?.run_mode || 'fast';
-  const agentModel = runResult?.agent_model || systemStatus?.llm?.active_model || 'llama3.1:8b';
+  const agentReady = systemStatus?.llm?.agentic_ready;
 
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14">
           {/* Brand */}
-          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => setCurrentTab(runResult ? 'dashboard' : 'upload')}>
+          <div
+            className="flex items-center gap-2.5 cursor-pointer"
+            onClick={() => setCurrentTab(runResult ? 'overview' : 'upload')}
+          >
             <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-600 to-sky-400 p-0.5 shadow-md shadow-brand-500/20 flex items-center justify-center">
               <Brain className="w-4.5 h-4.5 text-white" />
             </div>
@@ -72,11 +78,11 @@ export const Navbar = () => {
                     isActive
                       ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/30'
                       : isDisabled
-                      ? 'text-slate-600 cursor-not-allowed opacity-50'
+                      ? 'text-slate-600 cursor-not-allowed opacity-40'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className={`w-3.5 h-3.5 ${item.highlight && !isActive ? 'text-indigo-400' : ''}`} />
                   <span>{item.label}</span>
                 </button>
               );
@@ -88,7 +94,7 @@ export const Navbar = () => {
             {/* Active Dataset Pill */}
             {filename && (
               <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 <span className="text-slate-300 font-mono truncate max-w-[120px]">{filename}</span>
                 {problemType && (
                   <span className="text-[9px] uppercase font-semibold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
@@ -98,16 +104,20 @@ export const Navbar = () => {
               </div>
             )}
 
-            {/* Model Pill */}
+            {/* Model Readiness Pill */}
             <div
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 font-mono"
-              title={`Active Agent Model: ${agentModel}`}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono ${
+                agentReady
+                  ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-300'
+                  : 'bg-slate-900/80 border-slate-800 text-slate-400'
+              }`}
+              title={agentReady ? 'Agentic Reasoning Ready (llama3.1:8b)' : 'Agentic mode requires llama3.1:8b installed in Ollama'}
             >
-              <Bot className="w-3.5 h-3.5 text-brand-400" />
-              <span>{agentModel}</span>
+              <Bot className={`w-3.5 h-3.5 ${agentReady ? 'text-indigo-400' : 'text-slate-500'}`} />
+              <span className="hidden sm:inline">{agentReady ? 'llama3.1:8b' : 'Fast Mode'}</span>
             </div>
 
-            {/* New / Reset Button */}
+            {/* New Dataset Button */}
             {(profile || runResult) && (
               <button
                 onClick={handleReset}

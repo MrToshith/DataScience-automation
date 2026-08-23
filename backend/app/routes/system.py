@@ -1,20 +1,22 @@
 from fastapi import APIRouter
 from ..services.llm import llm_service
-from ..utils.helpers import sanitize_for_json
 
-router = APIRouter(prefix="/api/system", tags=["System"])
+router = APIRouter(prefix="/api/system", tags=["System Status"])
 
 
 @router.get("/status")
 def get_system_status():
-    ollama_info = llm_service.check_health()
-    return sanitize_for_json({
+    """Returns local engine and exact Ollama llama3.1:8b readiness."""
+    health = llm_service.check_health()
+    return {
         "status": "online",
+        "engine": "Scikit-learn + Pandas (Python 3.13)",
         "llm": {
             "provider": "Ollama",
-            "available": ollama_info["available"],
-            "active_model": ollama_info["active_model"],
-            "installed_models": ollama_info["models"]
-        },
-        "engine": "Scikit-learn + Pandas"
-    })
+            "online": health["ollama_online"],
+            "agentic_ready": health["agentic_ready"],
+            "configured_model": health["configured_model"],
+            "installed_models": health["installed_models"],
+            "active_model": health["active_model"]
+        }
+    }

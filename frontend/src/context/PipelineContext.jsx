@@ -9,7 +9,7 @@ export const PipelineProvider = ({ children }) => {
   const [currentTab, setCurrentTab] = useState('upload');
   const [isRunning, setIsRunning] = useState(false);
   const [runMode, setRunMode] = useState('fast'); // 'fast' | 'agentic'
-  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [liveEvents, setLiveEvents] = useState([]);
   const [samples, setSamples] = useState([]);
   const [systemStatus, setSystemStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -24,12 +24,26 @@ export const PipelineProvider = ({ children }) => {
     try {
       const [sampleData, sysData] = await Promise.all([
         api.getSamples().catch(() => []),
-        api.getSystemStatus().catch(() => ({ status: 'online', llm: { available: false, active_model: 'llama3.1:8b' } }))
+        api.getSystemStatus().catch(() => ({
+          status: 'online',
+          engine: 'Scikit-learn + Pandas',
+          llm: { online: false, agentic_ready: false, configured_model: 'llama3.1:8b', installed_models: [] }
+        }))
       ]);
       setSamples(sampleData);
       setSystemStatus(sysData);
     } catch (err) {
       console.error("Failed to load initial metadata", err);
+    }
+  };
+
+  const refreshSystemStatus = async () => {
+    try {
+      const sysData = await api.getSystemStatus();
+      setSystemStatus(sysData);
+      return sysData;
+    } catch {
+      return null;
     }
   };
 
@@ -40,6 +54,7 @@ export const PipelineProvider = ({ children }) => {
       const prof = await api.uploadCSV(file);
       setProfile(prof);
       setRunResult(null);
+      setLiveEvents([]);
       setTargetColumnOverride(prof.detected_target || '');
       setProblemTypeOverride(prof.detected_problem_type || 'classification');
     } catch (err) {
@@ -56,6 +71,7 @@ export const PipelineProvider = ({ children }) => {
       const prof = await api.loadSample(sampleId);
       setProfile(prof);
       setRunResult(null);
+      setLiveEvents([]);
       setTargetColumnOverride(prof.detected_target || '');
       setProblemTypeOverride(prof.detected_problem_type || 'classification');
     } catch (err) {
@@ -71,24 +87,18 @@ export const PipelineProvider = ({ children }) => {
     setRunMode(mode);
     setError(null);
     setIsRunning(true);
-    setActiveStepIndex(0);
-
-    const stepInterval = mode === 'agentic' ? 800 : 350;
-    const interval = setInterval(() => {
-      setActiveStepIndex((prev) => (prev < 8 ? prev + 1 : prev));
-    }, stepInterval);
+    setLiveEvents([]);
 
     try {
       const targetCol = targetColumnOverride || profile.detected_target;
       const pType = problemTypeOverride || profile.detected_problem_type;
 
-      const result = await api.runPipeline(profile.dataset_id, targetCol, pType, mode);
-      clearInterval(interval);
-      setActiveStepIndex(9);
+      // Create and execute run
+      const result = await api.createRun(profile.dataset_id, targetCol, pType, mode);
       setRunResult(result);
-      setCurrentTab('dashboard');
+      setLiveEvents(result.activity || result.agent_timeline || []);
+      setCurrentTab('overview');
     } catch (err) {
-      clearInterval(interval);
       setError(err.message || 'Pipeline execution failed.');
     } finally {
       setIsRunning(false);
@@ -98,6 +108,7 @@ export const PipelineProvider = ({ children }) => {
   const handleReset = () => {
     setProfile(null);
     setRunResult(null);
+    setLiveEvents([]);
     setCurrentTab('upload');
     setError(null);
     setTargetColumnOverride('');
@@ -116,9 +127,10 @@ export const PipelineProvider = ({ children }) => {
         isRunning,
         runMode,
         setRunMode,
-        activeStepIndex,
+        liveEvents,
         samples,
         systemStatus,
+        refreshSystemStatus,
         error,
         setError,
         targetColumnOverride,

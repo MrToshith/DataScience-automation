@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from .routes import upload, samples, analysis, prediction, report, system
+from .routes import upload, samples, analysis, runs, prediction, report, system
 from .services.sample_datasets import generate_sample_datasets
 
 
@@ -33,6 +33,7 @@ app.add_middleware(
 app.include_router(upload.router)
 app.include_router(samples.router)
 app.include_router(analysis.router)
+app.include_router(runs.router)
 app.include_router(prediction.router)
 app.include_router(report.router)
 app.include_router(system.router)

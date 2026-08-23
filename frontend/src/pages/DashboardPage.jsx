@@ -11,7 +11,10 @@ import {
   ArrowRight,
   ShieldCheck,
   Zap,
-  Clock
+  Clock,
+  Activity,
+  Layers,
+  Database
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -22,14 +25,29 @@ export const DashboardPage = () => {
 
   if (!runResult) return null;
 
-  const { dataset, analysis, cleaning, models, leakage, eda, run_mode, agent_model, pipeline_stages, agent_timeline, timings } = runResult;
+  const {
+    dataset,
+    analysis,
+    cleaning,
+    models,
+    leakage,
+    eda,
+    run_mode,
+    agent_model,
+    pipeline_stages,
+    activity,
+    agent_timeline,
+    ablation_history,
+    timings
+  } = runResult;
+
   const bestModel = models?.best_model || {};
   const baseline = models?.baseline || {};
   const pType = analysis?.problem_type || 'classification';
   const targetCol = analysis?.target_column || 'Target';
   const isAgentic = run_mode === 'agentic';
 
-  const isSuspicious = bestModel.metrics?.accuracy >= 0.999 || bestModel.metrics?.macro_f1 >= 0.999 || bestModel.metrics?.r2 >= 0.999;
+  const isSuspicious = bestModel.metrics?.accuracy >= 0.995 || bestModel.metrics?.macro_f1 >= 0.995 || bestModel.metrics?.r2 >= 0.995;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto py-2">
@@ -38,7 +56,7 @@ export const DashboardPage = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
-              Autonomous Run Overview
+              Autonomous Run Summary
             </span>
             <span className="text-slate-600">&bull;</span>
             <span
@@ -54,7 +72,7 @@ export const DashboardPage = () => {
           <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
             {dataset.filename}
           </h1>
-          <p className="text-xs text-slate-300 mt-0.5 max-w-2xl">
+          <p className="text-xs text-slate-300 mt-0.5 max-w-2xl leading-relaxed">
             {analysis.explanation || `Framed as ${pType} task targeting '${targetCol}'.`}
           </p>
         </div>
@@ -79,7 +97,28 @@ export const DashboardPage = () => {
         </div>
       </div>
 
-      {/* 2. Core 3-Column Answer Grid: Champion Model, Validation Status, Key Insights */}
+      {/* Ablation Alert Banner (if agent performed ablation) */}
+      {ablation_history && (
+        <div className="glass-card rounded-xl p-4 border border-indigo-500/40 bg-indigo-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+            <div>
+              <span className="font-semibold text-white">Target Proxy Ablated by AI Agent:</span>
+              <span className="text-slate-300 ml-1">
+                Candidate models retrained without <code className="text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded font-mono">{ablation_history.ablated_feature}</code>. Post-ablation winner: <strong>{ablation_history.post_ablation_model}</strong> ({ablation_history.post_ablation_score}).
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={() => setCurrentTab('activity')}
+            className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-[11px] whitespace-nowrap transition-colors"
+          >
+            View Decision Trail
+          </button>
+        </div>
+      )}
+
+      {/* 2. Core 3-Column Answer Grid: Champion Model, Validation Status, Key Discoveries */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
         {/* Card 1: Champion Model (What model won?) */}
         <div className="md:col-span-5 glass-card rounded-2xl p-5 border border-slate-800 flex flex-col justify-between space-y-4">
@@ -87,10 +126,10 @@ export const DashboardPage = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
                 <Trophy className="w-3.5 h-3.5" />
-                <span>Best Model</span>
+                <span>Winning Model</span>
               </div>
               <span className="text-[10px] font-mono text-slate-500">
-                {bestModel.train_time_ms ?? 0}ms training
+                {bestModel.train_time_ms ?? 0}ms train
               </span>
             </div>
 
@@ -156,7 +195,7 @@ export const DashboardPage = () => {
             onClick={() => setCurrentTab('models')}
             className="w-full py-2 px-3 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
           >
-            <span>View Audit Checklist</span>
+            <span>View Benchmark &amp; Audit</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -179,27 +218,30 @@ export const DashboardPage = () => {
             </ul>
           </div>
 
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+          {/* Quick Workspace Jump Links */}
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
             <button
-              onClick={() => setCurrentTab('eda')}
-              className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-800 text-center transition-colors"
+              onClick={() => setCurrentTab('explore')}
+              className="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-800 text-center transition-colors flex items-center justify-center gap-1"
             >
-              Explore EDA Charts
+              <BarChart3 className="w-3 h-3 text-brand-400" />
+              <span>Explore Data</span>
             </button>
             <button
-              onClick={() => setCurrentTab('predict')}
-              className="flex-1 py-1.5 px-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-[11px] text-white font-medium text-center transition-colors"
+              onClick={() => setCurrentTab(isAgentic ? 'activity' : 'predict')}
+              className="py-1.5 px-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-[11px] text-white font-medium text-center transition-colors flex items-center justify-center gap-1"
             >
-              Test Prediction
+              {isAgentic ? <Activity className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
+              <span>{isAgentic ? 'Agent Activity' : 'Live Predict'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 3. Compact Agent Activity Stream */}
+      {/* 3. Compact Activity Stream */}
       <AgentActivityStream
         runMode={run_mode}
-        agentTimeline={agent_timeline}
+        agentTimeline={activity || agent_timeline}
         pipelineStages={pipeline_stages}
         timings={timings}
         agentModel={agent_model}

@@ -15,7 +15,7 @@ async function handleResponse(res) {
 }
 
 export const api = {
-  // System
+  // System Status
   async getSystemStatus() {
     const res = await fetch(`${API_BASE_URL}/api/system/status`);
     return handleResponse(res);
@@ -45,9 +45,9 @@ export const api = {
     return handleResponse(res);
   },
 
-  // Pipeline (Supports Fast Automation & Agentic Reasoning)
-  async runPipeline(datasetId, targetColumn, problemType, runMode = 'fast') {
-    const res = await fetch(`${API_BASE_URL}/api/pipeline/run`, {
+  // Runs Management (Lifecycle & Events)
+  async createRun(datasetId, targetColumn, problemType, runMode = 'fast') {
+    const res = await fetch(`${API_BASE_URL}/api/runs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -61,8 +61,28 @@ export const api = {
   },
 
   async getRun(runId) {
-    const res = await fetch(`${API_BASE_URL}/api/pipeline/${runId}`);
+    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}`);
     return handleResponse(res);
+  },
+
+  async getRunEvents(runId, sinceIndex = 0) {
+    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/events?since_index=${sinceIndex}`);
+    return handleResponse(res);
+  },
+
+  async getRunActivity(runId) {
+    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/activity`);
+    return handleResponse(res);
+  },
+
+  async getRunResults(runId) {
+    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/results`);
+    return handleResponse(res);
+  },
+
+  // Backward compatibility alias for runPipeline
+  async runPipeline(datasetId, targetColumn, problemType, runMode = 'fast') {
+    return this.createRun(datasetId, targetColumn, problemType, runMode);
   },
 
   // Prediction

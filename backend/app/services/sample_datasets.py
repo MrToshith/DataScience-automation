@@ -43,6 +43,16 @@ SAMPLE_DATASETS = [
         "target_column": "Attrition",
         "num_rows": 1100,
         "num_cols": 9
+    },
+    {
+        "id": "sample_fraud_detection_leaky",
+        "name": "Financial Fraud (With Suspicious Proxy Feature)",
+        "filename": "fraud_detection_leaky.csv",
+        "description": "Benchmark dataset with a subtle target proxy variable ('Account_Risk_Proxy_Code') designed to test agentic leakage detection and feature ablation.",
+        "problem_type": "classification",
+        "target_column": "Is_Fraudulent",
+        "num_rows": 1400,
+        "num_cols": 8
     }
 ]
 
@@ -62,7 +72,6 @@ def generate_sample_datasets():
     internships = np.random.choice([0, 1, 2], size=n, p=[0.6, 0.3, 0.1])
     extracurricular = np.random.choice(["None", "Sports", "Music", "Debate", "Robotics"], size=n)
 
-    # Synthetic latent score
     score = (
         cgpa * 28 +
         study_hours * 0.8 +
@@ -85,7 +94,6 @@ def generate_sample_datasets():
         "Extracurricular_Activity": extracurricular,
         "Academic_Performance": performance.astype(str)
     })
-    # Inject a few realistic missing values (1.5%)
     for col in ["Study_Hours_Per_Week", "Attendance_Percentage", "Extracurricular_Activity"]:
         df_student.loc[df_student.sample(frac=0.015, random_state=42).index, col] = np.nan
 
@@ -196,3 +204,37 @@ def generate_sample_datasets():
         "Attrition": attrition
     })
     df_emp.to_csv(SAMPLES_DIR / "sample_employee_attrition.csv", index=False)
+
+    # 5. Financial Fraud (With intentionally leaky proxy feature)
+    n = 1400
+    tx_ids = [f"TX_{40000 + i}" for i in range(n)]
+    amount = np.random.exponential(120, n).clip(5, 5000).round(2)
+    cust_age = np.random.randint(18, 75, n)
+    foreign = np.random.choice(["Domestic", "International"], size=n, p=[0.85, 0.15])
+    device_trust = np.random.uniform(0, 100, n).round(1)
+    failed_attempts = np.random.poisson(0.4, n).clip(0, 6)
+
+    # Real latent fraud probability
+    latent_fraud_p = (
+        0.08 +
+        (amount / 4000.0) +
+        np.where(foreign == "International", 0.25, 0.0) -
+        (device_trust / 250.0) +
+        (failed_attempts * 0.12)
+    ).clip(0.01, 0.95)
+    is_fraud = np.where(np.random.rand(n) < latent_fraud_p, "Fraud", "Legitimate")
+
+    # Synthetic target proxy feature that leaks the outcome with ~99% accuracy
+    proxy_score = np.where(is_fraud == "Fraud", np.random.normal(92, 4, n), np.random.normal(15, 6, n)).clip(0, 100).round(1)
+
+    df_fraud = pd.DataFrame({
+        "Transaction_ID": tx_ids,
+        "Transaction_Amount": amount,
+        "Customer_Age": cust_age,
+        "Transaction_Type": foreign,
+        "Device_Trust_Score": device_trust,
+        "Failed_PIN_Attempts": failed_attempts,
+        "Account_Risk_Proxy_Code": proxy_score,  # Leaky proxy feature!
+        "Is_Fraudulent": is_fraud
+    })
+    df_fraud.to_csv(SAMPLES_DIR / "sample_fraud_detection_leaky.csv", index=False)

@@ -9,7 +9,9 @@ import {
   AlertCircle,
   Play,
   Zap,
-  Bot
+  Bot,
+  Info,
+  ShieldAlert
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
 import { AgentActivityStream } from '../components/AgentActivityStream';
@@ -22,7 +24,6 @@ export const UploadPage = () => {
     isRunning,
     runMode,
     setRunMode,
-    activeStepIndex,
     error,
     systemStatus,
     targetColumnOverride,
@@ -33,6 +34,8 @@ export const UploadPage = () => {
     handleSelectSample,
     handleRunPipeline
   } = usePipeline();
+
+  const isAgenticReady = systemStatus?.llm?.agentic_ready;
 
   const onDrop = (e) => {
     e.preventDefault();
@@ -49,11 +52,10 @@ export const UploadPage = () => {
 
   if (isRunning) {
     return (
-      <div className="py-12 max-w-3xl mx-auto">
+      <div className="py-12 max-w-3xl mx-auto space-y-6">
         <AgentActivityStream
           runMode={runMode}
           isLiveRunning={true}
-          activeStepIndex={activeStepIndex}
           agentModel={systemStatus?.llm?.active_model || 'llama3.1:8b'}
         />
       </div>
@@ -66,13 +68,13 @@ export const UploadPage = () => {
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20 text-xs font-medium">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Dual-Mode Autonomous Data Science Platform</span>
+          <span>Dual-Mode Autonomous Machine Learning</span>
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-white">
-          Upload Dataset &amp; Run Autonomous ML
+          Upload Dataset &amp; Launch Autonomous ML
         </h1>
         <p className="text-slate-400 text-xs sm:text-sm max-w-xl mx-auto">
-          Choose between fast deterministic automation or genuine AI agentic reasoning.
+          Choose between fast deterministic automation or genuine AI agentic reasoning with local llama3.1:8b.
         </p>
       </div>
 
@@ -198,7 +200,7 @@ export const UploadPage = () => {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-                      Reliable deterministic data science pipeline with lightweight AI summaries.
+                      Direct deterministic pipeline with Scikit-learn + Pandas and fast AI narrative.
                     </p>
                     <span className="text-[10px] text-slate-500 block mt-2 font-mono">
                       Fast execution
@@ -219,16 +221,24 @@ export const UploadPage = () => {
                         <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
                         <span>Agentic Reasoning</span>
                       </div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        llama3.1:8b
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                          isAgenticReady
+                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}
+                      >
+                        {isAgenticReady ? 'llama3.1:8b' : 'Requires llama3.1:8b'}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-                      AI agent dynamically reasons over structured facts and steers actions.
+                      AI agent dynamically reasons over data findings, investigates anomalies, and ablates proxy features.
                     </p>
-                    <span className="text-[10px] text-slate-500 block mt-2 font-mono">
-                      Slower &bull; Deeper reasoning
-                    </span>
+                    {!isAgenticReady && (
+                      <span className="text-[10px] text-amber-400/90 block mt-1 font-mono">
+                        Run 'ollama run llama3.1:8b' to enable
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -257,43 +267,54 @@ export const UploadPage = () => {
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <Database className="w-3.5 h-3.5 text-brand-400" />
-              1-Click Sample Datasets
+              1-Click Benchmark Datasets
             </span>
             <span className="text-[11px] text-slate-500">Ready to test</span>
           </div>
 
           <div className="space-y-2.5">
-            {samples.map((sample) => (
-              <div
-                key={sample.id}
-                onClick={() => handleSelectSample(sample.id)}
-                className={`glass-card p-3.5 rounded-xl cursor-pointer transition-all duration-200 hover:border-brand-500/50 ${
-                  profile?.dataset_id === sample.id ? 'border-brand-500/80 bg-brand-500/10' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-semibold text-white">{sample.name}</h4>
-                    <span className="text-[11px] text-slate-400 block mt-0.5 leading-snug">{sample.description}</span>
-                  </div>
-                  <span
-                    className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded font-semibold ${
-                      sample.problem_type === 'classification'
-                        ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
-                        : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                    }`}
-                  >
-                    {sample.problem_type}
-                  </span>
-                </div>
+            {samples.map((sample) => {
+              const isLeaky = sample.id === 'sample_fraud_detection_leaky';
 
-                <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-400 font-mono">
-                  <span>Target: <strong className="text-slate-200">{sample.target_column}</strong></span>
-                  <span>&bull;</span>
-                  <span>{sample.num_rows} rows</span>
+              return (
+                <div
+                  key={sample.id}
+                  onClick={() => handleSelectSample(sample.id)}
+                  className={`glass-card p-3.5 rounded-xl cursor-pointer transition-all duration-200 hover:border-brand-500/50 ${
+                    profile?.dataset_id === sample.id ? 'border-brand-500/80 bg-brand-500/10' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-xs font-semibold text-white">{sample.name}</h4>
+                        {isLeaky && (
+                          <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                            <ShieldAlert className="w-3 h-3" /> Ablation Demo
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-400 block mt-0.5 leading-snug">{sample.description}</span>
+                    </div>
+                    <span
+                      className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded font-semibold ${
+                        sample.problem_type === 'classification'
+                          ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
+                          : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                      }`}
+                    >
+                      {sample.problem_type}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-400 font-mono">
+                    <span>Target: <strong className="text-slate-200">{sample.target_column}</strong></span>
+                    <span>&bull;</span>
+                    <span>{sample.num_rows} rows</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
