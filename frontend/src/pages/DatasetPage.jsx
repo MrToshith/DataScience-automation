@@ -1,184 +1,186 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Database,
-  FileCheck2,
-  Trash2,
-  Layers,
-  Sparkles,
-  CheckCircle,
-  HelpCircle,
-  Table as TableIcon
+  CheckCircle2,
+  AlertCircle,
+  Table,
+  Filter,
+  FileCheck,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
-import { MetricCard } from '../components/MetricCard';
 
 export const DatasetPage = () => {
-  const { runResult, profile } = usePipeline();
+  const { profile, runResult } = usePipeline();
+  const [showRawPreview, setShowRawPreview] = useState(false);
+  const [filterType, setFilterType] = useState('ALL');
 
   const dataset = runResult?.dataset || profile;
-  const cleaning = runResult?.cleaning;
-  const analysis = runResult?.analysis;
+  const cleaning = runResult?.cleaning || {};
+  const targetCol = runResult?.analysis?.target_column || profile?.detected_target;
 
   if (!dataset) return null;
 
-  const targetCol = analysis?.target_column || dataset.detected_target;
-  const pType = analysis?.problem_type || dataset.detected_problem_type;
   const columns = dataset.columns || [];
-  const sampleData = dataset.sample_data || [];
+  const droppedCols = setOf(cleaning.dropped_columns || []);
+
+  function setOf(arr) {
+    return new Set(arr);
+  }
+
+  const filteredColumns = filterType === 'ALL'
+    ? columns
+    : columns.filter(c => c.inferred_type === filterType);
+
+  const uniqueTypes = ['ALL', ...new Set(columns.map(c => c.inferred_type))];
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto py-4">
+    <div className="space-y-6 max-w-5xl mx-auto py-2">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <Database className="w-6 h-6 text-brand-400" />
-            Dataset Schema &amp; Data Hygiene
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Structural inspection, column typing, sanitization actions, and training feature schema.
-          </p>
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+          <Database className="w-5 h-5 text-sky-400" />
+          Dataset Profile &amp; Data Hygiene
+        </h1>
+        <p className="text-xs text-slate-400 mt-0.5">
+          Detailed schema inspection, missingness audit, and automated data preparation summary.
+        </p>
+      </div>
+
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80">
+          <span className="text-[11px] text-slate-400 font-medium block">Total records</span>
+          <span className="text-lg font-bold text-white mt-0.5 block font-mono">
+            {dataset.num_rows.toLocaleString()}
+          </span>
+        </div>
+
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80">
+          <span className="text-[11px] text-slate-400 font-medium block">Total columns</span>
+          <span className="text-lg font-bold text-white mt-0.5 block font-mono">
+            {dataset.num_cols}
+          </span>
+        </div>
+
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80">
+          <span className="text-[11px] text-slate-400 font-medium block">Missing cells</span>
+          <span className="text-lg font-bold text-white mt-0.5 block font-mono">
+            {dataset.missing_cells_pct}%
+          </span>
+        </div>
+
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80">
+          <span className="text-[11px] text-slate-400 font-medium block">Duplicate records</span>
+          <span className="text-lg font-bold text-white mt-0.5 block font-mono">
+            {dataset.duplicate_rows_count ?? 0}
+          </span>
         </div>
       </div>
 
-      {/* KPI Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <MetricCard
-          title="Total Records"
-          value={dataset.num_rows?.toLocaleString() || '0'}
-          subtitle="Rows in dataset"
-          icon={Layers}
-        />
-        <MetricCard
-          title="Total Columns"
-          value={dataset.num_cols || '0'}
-          subtitle="Raw attributes"
-          icon={TableIcon}
-        />
-        <MetricCard
-          title="Missing Cells"
-          value={`${dataset.missing_cells_pct || 0}%`}
-          subtitle={`${dataset.total_missing_cells || 0} total nulls`}
-          icon={FileCheck2}
-        />
-        <MetricCard
-          title="Duplicates"
-          value={dataset.duplicate_rows_count || 0}
-          subtitle="Duplicate rows"
-          icon={Trash2}
-        />
-        <MetricCard
-          title="Target Variable"
-          value={targetCol || 'N/A'}
-          subtitle={pType ? `${pType.toUpperCase()} Target` : 'Target column'}
-          icon={Sparkles}
-        />
-      </div>
+      {/* Cleaning Actions */}
+      {cleaning.actions_taken && cleaning.actions_taken.length > 0 && (
+        <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+          <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            <FileCheck className="w-4 h-4 text-emerald-400" />
+            Automated preparation actions
+          </span>
 
-      {/* Data Cleaning Actions Taken */}
-      {cleaning && (
-        <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
-            What the Cleaning Agent Changed
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                Sanitization Actions Executed
-              </span>
-              <ul className="space-y-2">
-                {cleaning.actions_taken?.map((act, i) => (
-                  <li key={i} className="text-xs text-slate-300 flex items-start gap-2 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/80">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" />
-                    <span>{act}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                Dropped Non-Predictive Columns
-              </span>
-              {cleaning.dropped_columns && cleaning.dropped_columns.length > 0 ? (
-                <div className="space-y-2">
-                  {cleaning.dropped_columns.map((col, i) => (
-                    <div key={i} className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs">
-                      <span className="font-semibold text-rose-300 font-mono">{col.column}</span>
-                      <p className="text-[11px] text-slate-300 mt-0.5">{col.reason}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 text-xs text-slate-400">
-                  No columns required dropping. All attributes retained for modeling.
-                </div>
-              )}
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {cleaning.actions_taken.map((act, i) => (
+              <div key={i} className="flex items-start gap-2 text-xs text-slate-300 p-2 rounded-lg bg-slate-950/60 border border-slate-800/60">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <span>{act}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
       {/* Column Schema Table */}
-      <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-          Column Specifications &amp; Inferred Types
-        </h3>
+      <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            <Table className="w-4 h-4 text-sky-400" />
+            Column Schema &amp; Roles ({columns.length} columns)
+          </span>
+
+          {/* Type Filter */}
+          <div className="flex items-center gap-1 overflow-x-auto">
+            {uniqueTypes.map(t => (
+              <button
+                key={t}
+                onClick={() => setFilterType(t)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                  filterType === t
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 uppercase font-semibold text-[10px] tracking-wider">
-                <th className="pb-3 px-3">Column Name</th>
-                <th className="pb-3 px-3">Inferred Type</th>
-                <th className="pb-3 px-3">Missing %</th>
-                <th className="pb-3 px-3">Unique Values</th>
-                <th className="pb-3 px-3">Role</th>
-                <th className="pb-3 px-3">Sample Values</th>
+              <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px] font-semibold tracking-wider">
+                <th className="pb-2.5 px-3">Column Name</th>
+                <th className="pb-2.5 px-3">Role</th>
+                <th className="pb-2.5 px-3">Inferred Type</th>
+                <th className="pb-2.5 px-3">Data Type</th>
+                <th className="pb-2.5 px-3">Missing Rate</th>
+                <th className="pb-2.5 px-3">Unique Values</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {columns.map((col) => {
+            <tbody className="divide-y divide-slate-800/60 font-mono">
+              {filteredColumns.map((col) => {
                 const isTarget = col.name === targetCol;
-                const isDropped = cleaning?.dropped_columns?.some((d) => d.column === col.name);
+                const isDropped = droppedCols.has(col.name);
 
                 return (
-                  <tr key={col.name} className="hover:bg-slate-900/40 transition-colors font-mono">
-                    <td className="py-3 px-3 font-semibold text-white">
+                  <tr key={col.name} className="hover:bg-slate-950/40 transition-colors">
+                    <td className="py-2.5 px-3 font-semibold text-white">
                       {col.name}
                     </td>
-                    <td className="py-3 px-3 font-sans">
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]">
-                        {col.inferred_type}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className={col.missing_pct > 0 ? 'text-amber-400' : 'text-slate-400'}>
-                        {col.missing_pct}% ({col.missing_count})
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-300">
-                      {col.unique_count}
-                    </td>
-                    <td className="py-3 px-3 font-sans">
+
+                    <td className="py-2.5 px-3 font-sans">
                       {isTarget ? (
-                        <span className="px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-400 border border-brand-500/30 text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] font-medium">
                           Target
                         </span>
                       ) : isDropped ? (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[11px]">
-                          Dropped
+                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-500 border border-slate-700 text-[10px] font-medium">
+                          Excluded
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[11px]">
-                          Feature
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-[10px] font-medium">
+                          Included feature
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-slate-400 truncate max-w-xs font-sans text-[11px]">
-                      {col.sample_values?.slice(0, 3).join(', ')}...
+
+                    <td className="py-2.5 px-3 text-slate-300 capitalize font-sans">
+                      {col.inferred_type}
+                    </td>
+
+                    <td className="py-2.5 px-3 text-slate-400">
+                      {col.dtype}
+                    </td>
+
+                    <td className="py-2.5 px-3">
+                      {col.missing_pct > 0 ? (
+                        <span className="text-amber-400 font-semibold">{col.missing_pct}%</span>
+                      ) : (
+                        <span className="text-slate-500">0%</span>
+                      )}
+                    </td>
+
+                    <td className="py-2.5 px-3 text-slate-300">
+                      {col.unique_count.toLocaleString()}
                     </td>
                   </tr>
                 );
@@ -188,37 +190,49 @@ export const DatasetPage = () => {
         </div>
       </div>
 
-      {/* Raw Data Sample Viewer */}
-      {sampleData && sampleData.length > 0 && (
-        <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-            Raw Data Preview (First 10 Rows)
-          </h3>
+      {/* Collapsible Sample Preview */}
+      {dataset.sample_data && dataset.sample_data.length > 0 && (
+        <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+          <div
+            className="flex items-center justify-between cursor-pointer"
+            onClick={() => setShowRawPreview(!showRawPreview)}
+          >
+            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <Table className="w-4 h-4 text-slate-400" />
+              Raw data preview (first 5 rows)
+            </span>
+            <button className="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+              <span>{showRawPreview ? 'Hide preview' : 'Show preview'}</span>
+              {showRawPreview ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left font-mono">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
-                  {Object.keys(sampleData[0] || {}).map((header) => (
-                    <th key={header} className="pb-2.5 px-3 whitespace-nowrap">
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/40 text-slate-300">
-                {sampleData.map((row, rIdx) => (
-                  <tr key={rIdx} className="hover:bg-slate-900/40">
-                    {Object.values(row).map((val, cIdx) => (
-                      <td key={cIdx} className="py-2 px-3 whitespace-nowrap">
-                        {val === null || val === undefined ? <span className="text-slate-600">null</span> : String(val)}
-                      </td>
+          {showRawPreview && (
+            <div className="overflow-x-auto pt-2">
+              <table className="w-full text-xs text-left border border-slate-800">
+                <thead>
+                  <tr className="bg-slate-950 text-slate-400 uppercase text-[10px] font-semibold tracking-wider">
+                    {Object.keys(dataset.sample_data[0] || {}).map((header) => (
+                      <th key={header} className="p-2 border-r border-slate-800 truncate max-w-[120px]">
+                        {header}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-800 font-mono">
+                  {dataset.sample_data.slice(0, 5).map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-950/40">
+                      {Object.values(row).map((val, cellIdx) => (
+                        <td key={cellIdx} className="p-2 border-r border-slate-800/60 text-slate-300 truncate max-w-[140px]">
+                          {val === null || val === undefined ? '-' : String(val)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

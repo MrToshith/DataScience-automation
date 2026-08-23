@@ -1,11 +1,11 @@
 import React from 'react';
 import {
   BarChart3,
-  Sparkles,
-  PieChart,
-  Grid,
+  TrendingUp,
   Activity,
-  Flame
+  Layers,
+  Sparkles,
+  Info
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
 import { TargetDistChart } from '../components/charts/TargetDistChart';
@@ -19,35 +19,35 @@ export const EDAPage = () => {
   if (!runResult || !runResult.eda) return null;
 
   const { eda, analysis } = runResult;
-  const pType = analysis?.problem_type || 'classification';
   const targetCol = analysis?.target_column || 'Target';
+  const pType = analysis?.problem_type || 'classification';
+  const numericDists = eda.numeric_distributions || [];
+  const findings = eda.findings || [];
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto py-4">
+    <div className="space-y-6 max-w-5xl mx-auto py-2">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <BarChart3 className="w-6 h-6 text-brand-400" />
-            Exploratory Data Analysis
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Automated visual exploration of target distributions, collinearity matrices, and feature interactions.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+          <BarChart3 className="w-5 h-5 text-sky-400" />
+          Exploratory Data Analysis
+        </h1>
+        <p className="text-xs text-slate-400 mt-0.5">
+          Evidence-led visualizations highlighting distributions, target relationships, and correlation patterns.
+        </p>
       </div>
 
-      {/* Statistical Findings Banner */}
-      {eda.findings && eda.findings.length > 0 && (
-        <div className="glass-card rounded-2xl p-6 border border-brand-500/30 space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-brand-300 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-brand-400" />
-            EDA Agent Key Observations
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {eda.findings.map((f, idx) => (
-              <div key={idx} className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-200">
-                <div className="w-2 h-2 rounded-full bg-brand-400 mt-1.5 flex-shrink-0" />
+      {/* Key Findings Summary */}
+      {findings.length > 0 && (
+        <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-2.5">
+          <span className="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            Statistical observations
+          </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {findings.map((f, i) => (
+              <div key={i} className="flex items-start gap-2 text-xs text-slate-300 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/60 leading-snug">
+                <div className="w-1.5 h-1.5 rounded-full bg-sky-400 mt-1.5 flex-shrink-0" />
                 <span>{f}</span>
               </div>
             ))}
@@ -55,69 +55,72 @@ export const EDAPage = () => {
         </div>
       )}
 
-      {/* Row 1: Target Distribution & Feature vs Target */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Target Distribution */}
-        <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <PieChart className="w-4 h-4 text-brand-400" />
-              <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-                Target Distribution ({targetCol})
+      {/* 2-Column Chart Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* 1. Target Distribution */}
+        {eda.target_distribution && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div>
+              <h3 className="text-xs font-semibold text-white">
+                Target variable distribution ({targetCol})
               </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {pType === 'classification' ? 'Class balance across distinct outcome categories.' : 'Continuous value distribution shape and range.'}
+              </p>
             </div>
-            <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-brand-500/20 text-brand-300">
-              {pType}
-            </span>
+            <TargetDistChart data={eda.target_distribution} />
           </div>
-          <TargetDistChart data={eda.target_distribution} problemType={pType} />
-        </div>
+        )}
 
-        {/* Feature vs Target Relationship */}
-        <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-sky-400" />
-              <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-                Feature vs Target Relationship
+        {/* 2. Feature vs Target Relationship */}
+        {eda.feature_vs_target && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div>
+              <h3 className="text-xs font-semibold text-white">
+                Strongest feature vs target relationships
               </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {pType === 'classification' ? 'Mean feature values across each class category.' : 'Sampled scatter relationship against continuous target.'}
+              </p>
             </div>
-            <span className="text-[10px] text-slate-400">Class Stratification</span>
+            <FeatureVsTargetChart data={eda.feature_vs_target} problemType={pType} />
           </div>
-          <FeatureVsTargetChart data={eda.feature_vs_target} problemType={pType} />
-        </div>
-      </div>
+        )}
 
-      {/* Row 2: Correlation Heatmap Matrix */}
-      <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-              Correlation Matrix &amp; Collinearity
-            </h3>
+        {/* 3. Correlation Matrix Heatmap */}
+        {eda.correlation_matrix && eda.correlation_matrix.columns?.length > 1 && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3 lg:col-span-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-semibold text-white">
+                  Pearson correlation matrix
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Pairwise linear associations across task-relevant numerical attributes.
+                </p>
+              </div>
+            </div>
+            <CorrelationHeatmap data={eda.correlation_matrix} />
           </div>
-          <span className="text-xs text-slate-400 font-mono">Pearson Correlation (r)</span>
-        </div>
-        <CorrelationHeatmap data={eda.correlation_matrix} topPairs={eda.top_correlations} />
-      </div>
+        )}
 
-      {/* Row 3: Numeric Feature Distributions */}
-      {eda.numeric_distributions && eda.numeric_distributions.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Grid className="w-4 h-4 text-brand-400" />
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-              Feature Shape &amp; Skewness Distributions
-            </h3>
+        {/* 4. Relevant Numeric Feature Distributions */}
+        {numericDists.slice(0, 2).map((dist) => (
+          <div key={dist.feature} className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-semibold text-white">
+                  Distribution: {dist.feature}
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Mean: {dist.mean} &bull; Median: {dist.median} &bull; Skew: {dist.skewness}
+                </p>
+              </div>
+            </div>
+            <FeatureDistChart data={dist} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {eda.numeric_distributions.map((featData, i) => (
-              <FeatureDistChart key={i} featureData={featData} />
-            ))}
-          </div>
-        </div>
-      )}
+        ))}
+      </div>
     </div>
   );
 };

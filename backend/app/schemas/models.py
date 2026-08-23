@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class ColumnSchema(BaseModel):
@@ -32,11 +32,14 @@ class DatasetProfileSchema(BaseModel):
     target_candidates: List[Dict[str, Any]] = []
 
 
-class PipelineRunRequest(BaseModel):
+class AnalysisRunRequest(BaseModel):
     dataset_id: str
     target_column: Optional[str] = None
     problem_type: Optional[str] = None  # 'classification' or 'regression'
-    run_mode: Optional[str] = "fast"  # 'fast' or 'agentic'
+
+
+# Alias for backward compatibility if needed
+PipelineRunRequest = AnalysisRunRequest
 
 
 class PredictRequest(BaseModel):

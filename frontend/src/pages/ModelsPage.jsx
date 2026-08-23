@@ -1,268 +1,319 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Cpu,
   Trophy,
   ShieldCheck,
-  Zap,
-  TrendingUp,
-  Clock,
-  Activity,
-  CheckCircle2,
   AlertTriangle,
-  FileSpreadsheet,
-  AlertCircle
+  Table,
+  BarChart3,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp,
+  Info
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
+import { StatusBadge } from '../components/StatusBadge';
 import { FeatureImportanceChart } from '../components/charts/FeatureImportanceChart';
 import { ConfusionMatrixChart } from '../components/charts/ConfusionMatrixChart';
-import { StatusBadge } from '../components/StatusBadge';
 
 export const ModelsPage = () => {
   const { runResult } = usePipeline();
+  const [showChecklist, setShowChecklist] = useState(false);
 
   if (!runResult || !runResult.models) return null;
 
-  const { models, leakage, explainability, analysis } = runResult;
+  const { models, leakage, analysis } = runResult;
   const bestModel = models.best_model || {};
   const baseline = models.baseline || {};
-  const candidateModels = models.models || [];
+  const allModels = models.models || [];
   const pType = analysis?.problem_type || 'classification';
-  const featureImportances = explainability?.top_features || models.feature_importance || [];
-  const isSuspicious = bestModel.metrics?.accuracy >= 0.999 || bestModel.metrics?.macro_f1 >= 0.999 || bestModel.metrics?.r2 >= 0.999;
+  const targetCol = analysis?.target_column || 'Target';
+
+  const isSuspicious = bestModel.metrics?.accuracy >= 0.995 || bestModel.metrics?.macro_f1 >= 0.995 || bestModel.metrics?.r2 >= 0.995;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto py-2">
+    <div className="space-y-6 max-w-5xl mx-auto py-2">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+          <Cpu className="w-5 h-5 text-sky-400" />
+          Model Benchmarking &amp; Validation
+        </h1>
+        <p className="text-xs text-slate-400 mt-0.5">
+          Comparative evaluation of candidate algorithms on isolated holdout data with sanity checks.
+        </p>
+      </div>
+
+      {/* 1. Champion Summary Card */}
+      <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <Cpu className="w-5 h-5 text-brand-400" />
-            Model Selection &amp; Benchmark Leaderboard
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Standardized training of candidate algorithms on identical training partitions and evaluation on untouched holdout data.
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+              <Trophy className="w-4 h-4" />
+              Champion model
+            </span>
+            <span className="text-slate-600">&bull;</span>
+            <span className="text-xs text-slate-400 font-mono">Holdout evaluated</span>
+          </div>
+
+          <h2 className="text-2xl font-extrabold text-white">
+            {bestModel.model_name || 'Winning Model'}
+          </h2>
+
+          <p className="text-xs text-slate-300 mt-1 max-w-xl leading-relaxed">
+            {bestModel.selection_reason || `Outperformed all candidate algorithms on holdout test evaluation.`}
+          </p>
+
+          <div className="mt-3 text-xs text-slate-400">
+            {models.baseline_interpretation || (
+              pType === 'classification'
+                ? `Baseline majority class accuracy is ${(baseline.score * 100).toFixed(1)}% (+${models.improvement_percentage_points} pp improvement).`
+                : `Baseline mean predictor RMSE is ${baseline.score}.`
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 font-mono">
+          <div className="px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+            <span className="text-[10px] font-sans text-slate-400 block">
+              {pType === 'classification' ? 'Macro F1' : 'R² Score'}
+            </span>
+            <span className="text-xl font-bold text-sky-400">
+              {pType === 'classification' ? bestModel.metrics?.macro_f1 : bestModel.metrics?.r2}
+            </span>
+          </div>
+
+          <div className="px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+            <span className="text-[10px] font-sans text-slate-400 block">
+              {pType === 'classification' ? 'Accuracy' : 'RMSE'}
+            </span>
+            <span className="text-xl font-bold text-white">
+              {pType === 'classification' ? `${((bestModel.metrics?.accuracy || 0) * 100).toFixed(1)}%` : bestModel.metrics?.rmse}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Reliability Notice (prominent if suspicious or warnings) */}
+      {isSuspicious ? (
+        <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+              Very High Performance — Investigation Recommended
+            </span>
+            <StatusBadge status="WARNING" size="sm" />
+          </div>
+          <p className="text-xs text-amber-200/90 leading-relaxed">
+            This result is unusually strong ({((bestModel.metrics?.accuracy || 0) * 100).toFixed(1)}% accuracy / {bestModel.metrics?.macro_f1} F1). The pipeline verified no direct target column contamination, but the result should be reviewed for possible surrogate proxy variables or dataset-specific effects.
           </p>
         </div>
-      </div>
-
-      {/* Champion Banner */}
-      <div className="glass-card rounded-2xl p-5 border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-slate-900/80 to-slate-900/80">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 flex-shrink-0">
-              <Trophy className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Winning Algorithm</span>
-                <StatusBadge status="SUCCESS" size="sm" />
-              </div>
-              <h2 className="text-xl font-extrabold text-white mt-0.5">{bestModel.model_name}</h2>
-              <p className="text-xs text-slate-300 mt-1 max-w-xl leading-relaxed">
-                {models.agent_reasoning || `Selected as the optimal model balancing generalization score and variance stability.`}
-              </p>
-            </div>
+      ) : leakage.status !== 'PASSED' ? (
+        <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+              {leakage.headline || 'Validation Notice'}
+            </span>
+            <StatusBadge status={leakage.status} size="sm" />
           </div>
-
-          <div className="flex items-center gap-3 font-mono">
-            <div className="px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-              <span className="text-[9px] uppercase font-semibold text-slate-400 block font-sans">
-                {pType === 'classification' ? 'Macro F1' : 'R² Score'}
-              </span>
-              <span className="text-xl font-extrabold text-brand-400">
-                {pType === 'classification' ? bestModel.metrics?.macro_f1 : bestModel.metrics?.r2}
-              </span>
-            </div>
-
-            <div className="px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-              <span className="text-[9px] uppercase font-semibold text-slate-400 block font-sans">
-                {pType === 'classification' ? 'Accuracy' : 'RMSE'}
-              </span>
-              <span className="text-xl font-extrabold text-white">
-                {pType === 'classification' ? `${((bestModel.metrics?.accuracy || 0) * 100).toFixed(1)}%` : bestModel.metrics?.rmse}
-              </span>
-            </div>
+          <p className="text-xs text-amber-200/90 leading-relaxed">
+            {leakage.reason}
+          </p>
+        </div>
+      ) : (
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between text-xs text-slate-300">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Holdout split integrity, target isolation, and feature bounds verified.</span>
           </div>
+          <StatusBadge status="PASSED" size="sm" />
         </div>
-      </div>
+      )}
 
-      {/* Model Benchmark Leaderboard Table */}
-      <div className="glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-brand-400" />
-            Candidate Algorithm Comparison
-          </h3>
-          <span className="text-xs font-mono text-slate-400">{candidateModels.length} models benchmarked</span>
-        </div>
+      {/* 3. Model Benchmark Comparison Leaderboard */}
+      <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+        <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+          <Table className="w-4 h-4 text-sky-400" />
+          Holdout Evaluation Leaderboard
+        </span>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 uppercase font-semibold text-[10px] tracking-wider">
+              <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px] font-semibold tracking-wider">
                 <th className="pb-2.5 px-3">Algorithm</th>
-                {pType === 'classification' ? (
-                  <>
-                    <th className="pb-2.5 px-3">Macro F1</th>
-                    <th className="pb-2.5 px-3">Accuracy</th>
-                    <th className="pb-2.5 px-3">Precision</th>
-                    <th className="pb-2.5 px-3">Recall</th>
-                    <th className="pb-2.5 px-3">ROC-AUC</th>
-                  </>
-                ) : (
-                  <>
-                    <th className="pb-2.5 px-3">R² Score</th>
-                    <th className="pb-2.5 px-3">RMSE Error</th>
-                    <th className="pb-2.5 px-3">MAE Error</th>
-                  </>
-                )}
+                <th className="pb-2.5 px-3">Primary Metric</th>
+                <th className="pb-2.5 px-3">{pType === 'classification' ? 'Accuracy' : 'R² Score'}</th>
+                <th className="pb-2.5 px-3">{pType === 'classification' ? 'Precision (Macro)' : 'MAE'}</th>
+                <th className="pb-2.5 px-3">{pType === 'classification' ? 'Recall (Macro)' : 'MSE'}</th>
                 <th className="pb-2.5 px-3">Training Time</th>
-                <th className="pb-2.5 px-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-mono">
-              {candidateModels.map((m) => {
-                const isWinner = m.model_name === bestModel.model_name;
+              {allModels.map((m) => {
+                const isWinner = m.is_best || m.model_name === bestModel.model_name;
 
                 return (
                   <tr
                     key={m.model_name}
-                    className={`transition-colors ${
-                      isWinner ? 'bg-brand-500/10 font-semibold text-white' : 'hover:bg-slate-900/40 text-slate-300'
-                    }`}
+                    className={`transition-colors ${isWinner ? 'bg-sky-500/10 font-semibold' : 'hover:bg-slate-950/40'}`}
                   >
-                    <td className="py-3 px-3 font-sans font-medium flex items-center gap-2">
+                    <td className="py-3 px-3 flex items-center gap-2 text-white">
                       {isWinner && <Trophy className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
-                      <span className={isWinner ? 'text-brand-300 font-bold' : 'text-slate-200'}>
-                        {m.model_name}
-                      </span>
-                    </td>
-
-                    {pType === 'classification' ? (
-                      <>
-                        <td className="py-3 px-3 font-bold text-brand-400">{m.metrics?.macro_f1}</td>
-                        <td className="py-3 px-3">{(m.metrics?.accuracy * 100).toFixed(1)}%</td>
-                        <td className="py-3 px-3 text-slate-400">{m.metrics?.precision}</td>
-                        <td className="py-3 px-3 text-slate-400">{m.metrics?.recall}</td>
-                        <td className="py-3 px-3 text-slate-400">{m.metrics?.roc_auc ?? 'N/A'}</td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="py-3 px-3 font-bold text-brand-400">{m.metrics?.r2}</td>
-                        <td className="py-3 px-3">{m.metrics?.rmse}</td>
-                        <td className="py-3 px-3 text-slate-400">{m.metrics?.mae}</td>
-                      </>
-                    )}
-
-                    <td className="py-3 px-3 text-slate-400">{m.train_time_ms}ms</td>
-                    <td className="py-3 px-3 font-sans">
-                      {isWinner ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                      <span>{m.model_name}</span>
+                      {isWinner && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-sans font-medium">
                           Winner
                         </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px]">
-                          Evaluated
-                        </span>
                       )}
+                    </td>
+
+                    <td className="py-3 px-3 text-sky-400 font-bold">
+                      {pType === 'classification' ? m.metrics?.macro_f1 : m.metrics?.rmse}
+                    </td>
+
+                    <td className="py-3 px-3 text-slate-300">
+                      {pType === 'classification' ? `${((m.metrics?.accuracy || 0) * 100).toFixed(1)}%` : m.metrics?.r2}
+                    </td>
+
+                    <td className="py-3 px-3 text-slate-400">
+                      {pType === 'classification' ? m.metrics?.macro_precision : m.metrics?.mae}
+                    </td>
+
+                    <td className="py-3 px-3 text-slate-400">
+                      {pType === 'classification' ? m.metrics?.macro_recall : m.metrics?.mse}
+                    </td>
+
+                    <td className="py-3 px-3 text-slate-500 font-sans text-[11px]">
+                      {m.train_time_ms ?? 0}ms
                     </td>
                   </tr>
                 );
               })}
-
-              {/* Baseline Row */}
-              <tr className="bg-slate-900/60 text-slate-400 italic">
-                <td className="py-3 px-3 font-sans font-medium">
-                  {baseline.strategy || 'Naive Majority Baseline'}
-                </td>
-                {pType === 'classification' ? (
-                  <>
-                    <td className="py-3 px-3">{baseline.macro_f1 ?? 'N/A'}</td>
-                    <td className="py-3 px-3">{((baseline.score || 0) * 100).toFixed(1)}%</td>
-                    <td className="py-3 px-3">-</td>
-                    <td className="py-3 px-3">-</td>
-                    <td className="py-3 px-3">-</td>
-                  </>
-                ) : (
-                  <>
-                    <td className="py-3 px-3">{baseline.r2 ?? 0}</td>
-                    <td className="py-3 px-3">{baseline.score}</td>
-                    <td className="py-3 px-3">{baseline.mae}</td>
-                  </>
-                )}
-                <td className="py-3 px-3">0ms</td>
-                <td className="py-3 px-3 font-sans">
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-500 text-[10px]">
-                    Baseline
-                  </span>
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Row: Feature Importance & Leakage/Sanity Audit */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Feature Importance Chart */}
-        <div className="lg:col-span-7 glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-brand-400" />
-              Feature Importance &amp; Predictive Weights
-            </h3>
-            <span className="text-[10px] text-slate-400">Relative Weight</span>
-          </div>
-          <FeatureImportanceChart data={featureImportances} />
-        </div>
-
-        {/* Leakage & Model Sanity Audit */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                Data Leakage &amp; Sanity Audit
+      {/* 4. Supporting Diagnostic Evidence (Feature Importance & Confusion Matrix / Residuals) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Feature Importance */}
+        {models.feature_importance && models.feature_importance.length > 0 && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div>
+              <h3 className="text-xs font-semibold text-white">
+                Global Feature Importance
               </h3>
-              <StatusBadge status={leakage.status} size="sm" />
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Relative predictive weight of input features in the winning algorithm. (Global statistical importance, not causal attribution).
+              </p>
             </div>
+            <FeatureImportanceChart data={models.feature_importance} />
+          </div>
+        )}
 
-            <div className={`p-3 rounded-xl border text-xs ${
-              isSuspicious ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-slate-900/80 border-slate-800 text-slate-300'
-            }`}>
-              <div className="font-semibold text-white mb-0.5">{leakage.headline}</div>
-              <p className="text-[11px] text-slate-300 leading-snug">{leakage.reason}</p>
+        {/* Confusion Matrix (Classification) */}
+        {pType === 'classification' && bestModel.confusion_matrix && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div>
+              <h3 className="text-xs font-semibold text-white">
+                Holdout Confusion Matrix
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Observed vs predicted class frequencies on holdout test set.
+              </p>
             </div>
+            <ConfusionMatrixChart
+              data={bestModel.confusion_matrix}
+              classes={bestModel.classes || []}
+            />
+          </div>
+        )}
 
-            <div className="space-y-2">
-              {leakage.checks?.map((chk, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 text-xs">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="font-semibold text-slate-200">{chk.name}</span>
+        {/* Residuals (Regression) */}
+        {pType === 'regression' && bestModel.residuals && (
+          <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+            <div>
+              <h3 className="text-xs font-semibold text-white">
+                Residual Distribution Summary
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Holdout prediction error distribution statistics.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono pt-2">
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                <span className="text-[10px] text-slate-400 font-sans block">Mean Error</span>
+                <span className="text-sm font-semibold text-white">{bestModel.residuals.mean_residual}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                <span className="text-[10px] text-slate-400 font-sans block">Std Error</span>
+                <span className="text-sm font-semibold text-white">{bestModel.residuals.std_residual}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                <span className="text-[10px] text-slate-400 font-sans block">Max Error</span>
+                <span className="text-sm font-semibold text-white">{bestModel.residuals.max_error}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 5. Collapsible Validation Checklist */}
+      {leakage.checks && leakage.checks.length > 0 && (
+        <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-3">
+          <div
+            className="flex items-center justify-between cursor-pointer"
+            onClick={() => setShowChecklist(!showChecklist)}
+          >
+            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-sky-400" />
+              Automated Data Science Validation Checklist ({leakage.checks.length} checks)
+            </span>
+            <button className="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+              <span>{showChecklist ? 'Hide checklist' : 'Show checklist'}</span>
+              {showChecklist ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {showChecklist && (
+            <div className="space-y-2 pt-2">
+              {leakage.checks.map((chk, i) => (
+                <div
+                  key={i}
+                  className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
+                    chk.passed
+                      ? 'bg-slate-950/60 border-slate-800/80 text-slate-300'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
                     {chk.passed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
                     ) : (
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                      <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
                     )}
+                    <div>
+                      <h4 className="font-semibold text-white">{chk.name}</h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{chk.detail}</p>
+                    </div>
                   </div>
-                  <p className="text-[10px] text-slate-400">{chk.details}</p>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium ${
+                      chk.passed ? 'text-emerald-400 bg-emerald-500/10' : 'text-amber-400 bg-amber-500/10'
+                    }`}
+                  >
+                    {chk.passed ? 'PASSED' : 'FLAGGED'}
+                  </span>
                 </div>
               ))}
             </div>
-          </div>
-
-          {/* Confusion Matrix (if classification) */}
-          {pType === 'classification' && bestModel.confusion_matrix && (
-            <div className="glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-brand-400" />
-                Confusion Matrix ({bestModel.model_name})
-              </h3>
-              <ConfusionMatrixChart data={bestModel.confusion_matrix} />
-            </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 };

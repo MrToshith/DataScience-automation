@@ -8,7 +8,7 @@ SAMPLE_DATASETS = [
         "id": "sample_student_performance",
         "name": "Student Academic Performance",
         "filename": "student_academic_performance.csv",
-        "description": "Predict student performance category (High, Medium, Low) based on GPA, attendance, study habits, and coding projects.",
+        "description": "Predict student performance level (High, Medium, Low) based on GPA, attendance rate, study hours, and completed projects.",
         "problem_type": "classification",
         "target_column": "Academic_Performance",
         "num_rows": 1200,
@@ -18,7 +18,7 @@ SAMPLE_DATASETS = [
         "id": "sample_customer_churn",
         "name": "Telecom Customer Churn",
         "filename": "customer_churn.csv",
-        "description": "Predict whether a telecommunications subscriber will cancel their subscription (Yes/No).",
+        "description": "Predict whether a subscriber will cancel their subscription (Yes/No) using tenure, service options, and payment methods.",
         "problem_type": "classification",
         "target_column": "Churn",
         "num_rows": 1500,
@@ -28,7 +28,7 @@ SAMPLE_DATASETS = [
         "id": "sample_house_prices",
         "name": "Residential House Prices",
         "filename": "residential_house_prices.csv",
-        "description": "Estimate residential property sale price based on square footage, overall quality, garage capacity, and build year.",
+        "description": "Estimate residential property sale price based on square footage, quality rating, garage capacity, and construction year.",
         "problem_type": "regression",
         "target_column": "SalePrice",
         "num_rows": 1000,
@@ -43,22 +43,12 @@ SAMPLE_DATASETS = [
         "target_column": "Attrition",
         "num_rows": 1100,
         "num_cols": 9
-    },
-    {
-        "id": "sample_fraud_detection_leaky",
-        "name": "Financial Fraud (With Suspicious Proxy Feature)",
-        "filename": "fraud_detection_leaky.csv",
-        "description": "Benchmark dataset with a subtle target proxy variable ('Account_Risk_Proxy_Code') designed to test agentic leakage detection and feature ablation.",
-        "problem_type": "classification",
-        "target_column": "Is_Fraudulent",
-        "num_rows": 1400,
-        "num_cols": 8
     }
 ]
 
 
 def generate_sample_datasets():
-    """Generates synthetic realistic datasets for instant testing without manual file search."""
+    """Generates clean synthetic benchmark datasets for instant offline exploration."""
     np.random.seed(42)
 
     # 1. Student Academic Performance
@@ -204,37 +194,3 @@ def generate_sample_datasets():
         "Attrition": attrition
     })
     df_emp.to_csv(SAMPLES_DIR / "sample_employee_attrition.csv", index=False)
-
-    # 5. Financial Fraud (With intentionally leaky proxy feature)
-    n = 1400
-    tx_ids = [f"TX_{40000 + i}" for i in range(n)]
-    amount = np.random.exponential(120, n).clip(5, 5000).round(2)
-    cust_age = np.random.randint(18, 75, n)
-    foreign = np.random.choice(["Domestic", "International"], size=n, p=[0.85, 0.15])
-    device_trust = np.random.uniform(0, 100, n).round(1)
-    failed_attempts = np.random.poisson(0.4, n).clip(0, 6)
-
-    # Real latent fraud probability
-    latent_fraud_p = (
-        0.08 +
-        (amount / 4000.0) +
-        np.where(foreign == "International", 0.25, 0.0) -
-        (device_trust / 250.0) +
-        (failed_attempts * 0.12)
-    ).clip(0.01, 0.95)
-    is_fraud = np.where(np.random.rand(n) < latent_fraud_p, "Fraud", "Legitimate")
-
-    # Synthetic target proxy feature that leaks the outcome with ~99% accuracy
-    proxy_score = np.where(is_fraud == "Fraud", np.random.normal(92, 4, n), np.random.normal(15, 6, n)).clip(0, 100).round(1)
-
-    df_fraud = pd.DataFrame({
-        "Transaction_ID": tx_ids,
-        "Transaction_Amount": amount,
-        "Customer_Age": cust_age,
-        "Transaction_Type": foreign,
-        "Device_Trust_Score": device_trust,
-        "Failed_PIN_Attempts": failed_attempts,
-        "Account_Risk_Proxy_Code": proxy_score,  # Leaky proxy feature!
-        "Is_Fraudulent": is_fraud
-    })
-    df_fraud.to_csv(SAMPLES_DIR / "sample_fraud_detection_leaky.csv", index=False)

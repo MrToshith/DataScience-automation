@@ -2,20 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from .routes import upload, samples, analysis, runs, prediction, report, system
+from .routes import upload, samples, runs, prediction, report, system
 from .services.sample_datasets import generate_sample_datasets
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize sample datasets in background
+    # Initialize benchmark datasets
     generate_sample_datasets()
     yield
 
 
 app = FastAPI(
     title="Autonomous Data Science Platform API",
-    description="Agentic Data Science Platform orchestrating deterministic ML pipelines with AI reasoning.",
+    description="Automated Data Science Platform orchestrating deterministic ML pipelines with Pandas and Scikit-learn.",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -32,7 +32,6 @@ app.add_middleware(
 # Register routes
 app.include_router(upload.router)
 app.include_router(samples.router)
-app.include_router(analysis.router)
 app.include_router(runs.router)
 app.include_router(prediction.router)
 app.include_router(report.router)

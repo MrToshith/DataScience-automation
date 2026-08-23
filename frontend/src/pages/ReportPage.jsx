@@ -1,224 +1,241 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Download,
   Printer,
-  Sparkles,
-  Trophy,
-  CheckCircle,
-  ShieldCheck,
-  Calendar,
+  CheckCircle2,
+  AlertTriangle,
   Layers,
-  ArrowRight
+  Database,
+  BarChart3,
+  Cpu,
+  ShieldCheck,
+  TrendingUp,
+  Sparkles
 } from 'lucide-react';
 import { usePipeline } from '../context/PipelineContext';
 import { api } from '../services/api';
-import { StatusBadge } from '../components/StatusBadge';
 
 export const ReportPage = () => {
   const { runResult } = usePipeline();
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  if (!runResult || !runResult.report) return null;
+  useEffect(() => {
+    if (runResult) {
+      if (runResult.report) {
+        setReport(runResult.report);
+      } else {
+        loadReport();
+      }
+    }
+  }, [runResult]);
 
-  const { report, run_id } = runResult;
-  const dataset = report.dataset_overview || {};
-  const bestModel = report.best_model || {};
-  const quality = report.data_quality_and_cleaning || {};
-  const validation = report.validation_and_sanity || {};
-  const featureEng = report.feature_engineering || {};
+  const loadReport = async () => {
+    setLoading(true);
+    try {
+      const data = await api.getReport(runResult.run_id);
+      setReport(data);
+    } catch (err) {
+      console.error("Failed to load report", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleDownloadMarkdown = () => {
-    window.open(api.getReportMarkdownUrl(run_id), '_blank');
+    if (!runResult) return;
+    const url = api.getReportMarkdownUrl(runResult.run_id);
+    window.open(url, '_blank');
   };
 
   const handlePrint = () => {
     window.print();
   };
 
+  if (!runResult) return null;
+
+  const dataset = runResult.dataset || {};
+  const analysis = runResult.analysis || {};
+  const models = runResult.models || {};
+  const bestModel = models.best_model || {};
+  const leakage = runResult.leakage || {};
+  const eda = runResult.eda || {};
+  const cleaning = runResult.cleaning || {};
+
   return (
-    <div className="max-w-4xl mx-auto py-6 space-y-8">
+    <div className="space-y-6 max-w-4xl mx-auto py-2">
       {/* Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800">
+      <div className="flex items-center justify-between no-print">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-brand-400">
-            Autonomous Data Science Report
-          </span>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            {report.title}
+          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+            <FileText className="w-5 h-5 text-sky-400" />
+            Executive Data Science Report
           </h1>
-          <div className="flex items-center gap-2 text-xs text-slate-400 mt-1">
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Generated: {new Date(report.generated_at).toLocaleString()}</span>
-          </div>
+          <p className="text-xs text-slate-400">
+            Comprehensive analysis report ready for stakeholder presentation and export.
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleDownloadMarkdown}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-medium text-white shadow-md shadow-brand-600/25 transition-all"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download Markdown</span>
-          </button>
+        <div className="flex items-center gap-2">
           <button
             onClick={handlePrint}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition-all"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 border border-slate-700/80 transition-colors"
           >
-            <Printer className="w-4 h-4" />
-            <span>Print Report</span>
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print</span>
+          </button>
+          <button
+            onClick={handleDownloadMarkdown}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white shadow-sm transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Markdown</span>
           </button>
         </div>
       </div>
 
-      {/* Formal Structured Report Document Container */}
-      <div className="glass-card rounded-2xl p-8 sm:p-12 border border-slate-800 space-y-10 text-slate-200 leading-relaxed font-sans">
-        {/* Section 1: Executive Summary */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80 flex items-center gap-2">
-            <Sparkles className="w-4 h-4" />
+      {/* Printable Report Document Sheet */}
+      <div className="p-8 sm:p-12 rounded-2xl bg-slate-900/90 border border-slate-800 text-slate-200 space-y-8 print:bg-white print:text-slate-900 print:border-none print:p-0">
+        {/* Document Header */}
+        <div className="border-b border-slate-800 pb-6 print:border-slate-300">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold block print:text-sky-700">
+            Automated Data Science Synthesis
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1 print:text-black">
+            {report?.title || `Data Science Analysis: ${dataset.filename}`}
+          </h2>
+          <div className="flex items-center gap-4 text-xs text-slate-400 mt-2 font-mono print:text-slate-600">
+            <span>Generated: {new Date(report?.generated_at || Date.now()).toLocaleDateString()}</span>
+            <span>&bull;</span>
+            <span>Target: {analysis.target_column}</span>
+            <span>&bull;</span>
+            <span className="capitalize">Task: {analysis.problem_type}</span>
+          </div>
+        </div>
+
+        {/* 1. Executive Summary */}
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
             1. Executive Summary
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed bg-slate-900/50 p-4 rounded-xl border border-slate-800/60">
-            {report.executive_summary}
+          </h3>
+          <p className="text-xs text-slate-300 leading-relaxed print:text-slate-700">
+            {report?.executive_summary || `An end-to-end data science analysis was conducted on dataset '${dataset.filename}' containing ${dataset.num_rows} records. Following data hygiene, exploratory analysis, and holdout evaluation across candidate algorithms, ${bestModel.model_name} achieved the strongest holdout generalization performance.`}
           </p>
         </section>
 
-        {/* Section 2: Dataset Overview */}
+        {/* 2. Dataset Scope & Data Preparation */}
         <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80 flex items-center gap-2">
-            <Layers className="w-4 h-4" />
-            2. Dataset Overview &amp; Problem Framing
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800">
-              <span className="text-slate-400 block font-semibold text-[10px] uppercase">Records</span>
-              <span className="text-sm font-bold text-white font-mono">{dataset.num_rows?.toLocaleString()}</span>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
+            2. Dataset Scope &amp; Preparation
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-center">
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 print:bg-slate-50 print:border-slate-200">
+              <span className="text-[10px] font-sans text-slate-400 block print:text-slate-600">Records</span>
+              <span className="text-sm font-bold text-white print:text-black">{dataset.num_rows?.toLocaleString()}</span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800">
-              <span className="text-slate-400 block font-semibold text-[10px] uppercase">Attributes</span>
-              <span className="text-sm font-bold text-white font-mono">{dataset.num_cols}</span>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 print:bg-slate-50 print:border-slate-200">
+              <span className="text-[10px] font-sans text-slate-400 block print:text-slate-600">Features</span>
+              <span className="text-sm font-bold text-white print:text-black">{cleaning.usable_features?.length || dataset.num_cols - 1}</span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800">
-              <span className="text-slate-400 block font-semibold text-[10px] uppercase">Missing Cells</span>
-              <span className="text-sm font-bold text-white font-mono">{dataset.missing_cells_pct}%</span>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 print:bg-slate-50 print:border-slate-200">
+              <span className="text-[10px] font-sans text-slate-400 block print:text-slate-600">Missing Rate</span>
+              <span className="text-sm font-bold text-white print:text-black">{dataset.missing_cells_pct}%</span>
             </div>
-            <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800">
-              <span className="text-slate-400 block font-semibold text-[10px] uppercase">Target Variable</span>
-              <span className="text-sm font-bold text-brand-300 truncate block font-mono">{dataset.detected_target}</span>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 print:bg-slate-50 print:border-slate-200">
+              <span className="text-[10px] font-sans text-slate-400 block print:text-slate-600">Duplicates</span>
+              <span className="text-sm font-bold text-white print:text-black">{dataset.duplicate_rows_count ?? 0}</span>
             </div>
           </div>
-        </section>
 
-        {/* Section 3: Data Quality & Cleaning */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80 flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
-            3. Data Quality &amp; Hygiene Sanitization
-          </h2>
-          <ul className="space-y-2 text-xs">
-            {quality.actions_taken?.map((act, idx) => (
-              <li key={idx} className="flex items-start gap-2.5 bg-slate-900/40 p-2.5 rounded-lg border border-slate-800/60">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" />
-                <span>{act}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* Section 4: EDA Findings */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80">
-            4. Key Exploratory Findings
-          </h2>
-          <div className="space-y-2 text-xs">
-            {report.eda_findings?.map((finding, idx) => (
-              <div key={idx} className="p-3 rounded-lg bg-slate-900/40 border border-slate-800/60 flex items-start gap-2">
-                <span className="font-mono text-brand-400 font-bold">{idx + 1}.</span>
-                <span>{finding}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Section 5: Feature Engineering */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80">
-            5. Feature Engineering Transformations
-          </h2>
-          <p className="text-xs text-slate-300">
-            {featureEng.summary || 'No additional feature transformations required.'}
-          </p>
-          {featureEng.details && featureEng.details.length > 0 && (
-            <div className="space-y-2">
-              {featureEng.details.map((t, i) => (
-                <div key={i} className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 text-xs space-y-1">
-                  <div className="font-semibold text-white">{t.action}</div>
-                  <div className="text-[11px] text-slate-400 italic">{t.justification}</div>
-                </div>
+          {cleaning.actions_taken && cleaning.actions_taken.length > 0 && (
+            <ul className="space-y-1 text-xs text-slate-300 pt-1 print:text-slate-700">
+              {cleaning.actions_taken.map((act, idx) => (
+                <li key={idx} className="flex items-center gap-2">
+                  <div className="w-1 h-1 rounded-full bg-sky-400 print:bg-slate-600" />
+                  <span>{act}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
 
-        {/* Section 6: Model Champion & Benchmark */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80 flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-amber-400" />
-            6. Champion Model Performance
-          </h2>
-          <div className="p-5 rounded-xl bg-slate-900/80 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-amber-400">Selected Algorithm</span>
-              <h3 className="text-xl font-bold text-white">{bestModel.model_name}</h3>
-            </div>
-            <div className="flex items-center gap-3 font-mono text-xs">
-              {Object.entries(bestModel.metrics || {}).map(([key, val]) => (
-                <div key={key} className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-center">
-                  <span className="text-[9px] uppercase text-slate-500 block">{key.replace('_', ' ')}</span>
-                  <span className="font-bold text-white">{typeof val === 'number' ? val.toFixed(4) : val}</span>
-                </div>
+        {/* 3. Exploratory Findings */}
+        {eda.findings && eda.findings.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
+              3. Key Exploratory Findings
+            </h3>
+            <ul className="space-y-1.5 text-xs text-slate-300 print:text-slate-700">
+              {eda.findings.map((f, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full bg-sky-400 mt-1 flex-shrink-0 print:bg-slate-600" />
+                  <span>{f}</span>
+                </li>
               ))}
-            </div>
+            </ul>
+          </section>
+        )}
+
+        {/* 4. Model Evaluation & Benchmark Leaderboard */}
+        <section className="space-y-3">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
+            4. Model Benchmarking &amp; Champion Selection
+          </h3>
+          <p className="text-xs text-slate-300 leading-relaxed print:text-slate-700">
+            Candidate algorithms were trained on 80% holdout split and evaluated on 20% unseen test data.
+            <strong> {bestModel.model_name}</strong> demonstrated superior holdout performance.
+          </p>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border border-slate-800 print:border-slate-300">
+              <thead>
+                <tr className="bg-slate-950 text-slate-400 uppercase text-[10px] font-semibold print:bg-slate-100 print:text-slate-700">
+                  <th className="p-2 border-r border-slate-800 print:border-slate-300">Model</th>
+                  <th className="p-2 border-r border-slate-800 print:border-slate-300">Primary Metric</th>
+                  <th className="p-2 border-r border-slate-800 print:border-slate-300">{analysis.problem_type === 'classification' ? 'Accuracy' : 'R² Score'}</th>
+                  <th className="p-2">Train Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 font-mono print:divide-slate-300">
+                {models.models?.map((m) => (
+                  <tr key={m.model_name} className={m.is_best ? 'bg-sky-500/10 font-bold print:bg-slate-100' : ''}>
+                    <td className="p-2 border-r border-slate-800 print:border-slate-300">
+                      {m.model_name} {m.is_best && '★ (Winner)'}
+                    </td>
+                    <td className="p-2 border-r border-slate-800 text-sky-400 print:text-black print:border-slate-300">
+                      {analysis.problem_type === 'classification' ? m.metrics?.macro_f1 : m.metrics?.rmse}
+                    </td>
+                    <td className="p-2 border-r border-slate-800 print:border-slate-300">
+                      {analysis.problem_type === 'classification' ? `${((m.metrics?.accuracy || 0) * 100).toFixed(1)}%` : m.metrics?.r2}
+                    </td>
+                    <td className="p-2 text-slate-400 print:text-slate-600">
+                      {m.train_time_ms ?? 0}ms
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 
-        {/* Section 7: Explainability & Top Feature Attribution */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80">
-            7. Top Predictive Drivers &amp; Attribution
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {report.explainability?.top_features?.map((feat, i) => (
-              <div key={i} className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 flex items-center justify-between text-xs font-mono">
-                <span className="text-slate-200">{i + 1}. {feat.feature}</span>
-                <span className="text-brand-400 font-bold">{feat.importance}% weight</span>
-              </div>
-            ))}
-          </div>
+        {/* 5. Validation Audit */}
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
+            5. Validation Audit &amp; Sanity Checks
+          </h3>
+          <p className="text-xs text-slate-300 leading-relaxed print:text-slate-700">
+            Audit Status: <strong>{leakage.status}</strong> &bull; {leakage.reason}
+          </p>
         </section>
 
-        {/* Section 8: Leakage & Validation Audit */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            8. Data Leakage &amp; Sanity Verification
-          </h2>
-          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">Validation Status:</span>
-              <StatusBadge status={validation.status} size="sm" />
-            </div>
-            <p className="text-slate-300">{validation.reason}</p>
-          </div>
-        </section>
-
-        {/* Section 9: Strategic Recommendations */}
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-brand-400 pb-2 border-b border-slate-800/80">
-            9. Strategic Recommendations &amp; Deployment
-          </h2>
-          <div className="text-xs text-slate-300 whitespace-pre-line leading-relaxed bg-slate-900/50 p-4 rounded-xl border border-slate-800/60">
-            {report.strategic_recommendations}
+        {/* 6. Strategic Recommendations */}
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 print:text-slate-800">
+            6. Strategic Recommendations
+          </h3>
+          <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-line print:text-slate-700">
+            {report?.strategic_recommendations || "• Deploy champion model for batch and real-time inference.\n• Continuously monitor feature distributions for data drift."}
           </div>
         </section>
       </div>

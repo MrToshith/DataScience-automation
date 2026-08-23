@@ -45,16 +45,15 @@ export const api = {
     return handleResponse(res);
   },
 
-  // Runs Management (Lifecycle & Events)
-  async createRun(datasetId, targetColumn, problemType, runMode = 'fast') {
+  // Analysis Runs
+  async runAnalysis(datasetId, targetColumn, problemType) {
     const res = await fetch(`${API_BASE_URL}/api/runs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         dataset_id: datasetId,
         target_column: targetColumn || null,
-        problem_type: problemType || null,
-        run_mode: runMode || 'fast'
+        problem_type: problemType || null
       })
     });
     return handleResponse(res);
@@ -65,24 +64,9 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getRunEvents(runId, sinceIndex = 0) {
-    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/events?since_index=${sinceIndex}`);
+  async getLatestRun(datasetId) {
+    const res = await fetch(`${API_BASE_URL}/api/runs/latest/${datasetId}`);
     return handleResponse(res);
-  },
-
-  async getRunActivity(runId) {
-    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/activity`);
-    return handleResponse(res);
-  },
-
-  async getRunResults(runId) {
-    const res = await fetch(`${API_BASE_URL}/api/runs/${runId}/results`);
-    return handleResponse(res);
-  },
-
-  // Backward compatibility alias for runPipeline
-  async runPipeline(datasetId, targetColumn, problemType, runMode = 'fast') {
-    return this.createRun(datasetId, targetColumn, problemType, runMode);
   },
 
   // Prediction

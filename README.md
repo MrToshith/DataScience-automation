@@ -1,11 +1,8 @@
-# Autonomous Data Science Platform (Dual-Mode)
+# Autonomous Data Science Platform
 
 > **Simple backend architecture + strong data science logic + polished frontend.**
 
-An autonomous, agentic AI platform that takes any tabular CSV dataset and automatically performs the entire data science lifecycle in two distinct execution modes:
-
-1. **⚡ Fast Automation (Recommended)**: Reliable, ultra-fast deterministic data science pipeline with Scikit-learn + Pandas and lightweight AI explanations.
-2. **✦ Agentic Reasoning (llama3.1:8b)**: Genuine AI agent loop where the local LLM dynamically inspects structured facts, selects actions from a constrained toolset, observes results, and steers the data science workflow.
+An automated data science application that takes any tabular CSV dataset and performs an end-to-end data science analysis: data profiling, cleaning, exploratory data analysis, feature transformations, model benchmarking, validation audit, executive report generation, and interactive inference.
 
 ---
 
@@ -14,15 +11,13 @@ An autonomous, agentic AI platform that takes any tabular CSV dataset and automa
 ```text
 User / Browser
       ↓
-React 19 + Vite Frontend (Tailwind CSS + Recharts + Lucide Icons)
+React + Vite Frontend (Tailwind CSS + Recharts + Lucide Icons)
       ↓ (REST API)
 FastAPI Backend (`backend/app/main.py`)
       ↓
 Pipeline Orchestrator (`backend/app/services/orchestrator.py`)
-      ├─ Mode 1: Fast Automation (Deterministic fast path)
-      └─ Mode 2: Agentic Reasoning (Iterative decision loop with llama3.1:8b)
       ↓
-Shared Core Data Science Engine (`backend/app/services/`)
+Deterministic Core Data Science Engine (`backend/app/services/`)
   ├─ Profiling (ProfilerService)
   ├─ Cleaning & Sanitization (CleanerService)
   ├─ Exploratory Analysis (EDAService)
@@ -32,24 +27,24 @@ Shared Core Data Science Engine (`backend/app/services/`)
   ├─ Model Explainability (ExplainabilityService)
   └─ Executive Report (ReportService)
       ↓
-Ollama (Local LLM `llama3.1:8b`) with Deterministic Fallback Engine
+JSON Run Artifacts (`storage/runs/`) + Fitted Pipeline (`storage/models/`)
 ```
 
 ---
 
-## 2. Human-Friendly Stage Names
+## 2. Analysis Workflow Stages
 
-| Short Label | Stage Title | Description |
+| Stage | Title | Description |
 | :--- | :--- | :--- |
-| **Understand** | Understanding the Dataset | Inspects rows, columns, nulls, and column types. |
-| **Frame** | Understanding the Prediction Task | Identifies target variable and frames classification vs regression. |
-| **Prepare** | Preparing the Data & Cleaning | Prunes non-predictive IDs, handles duplicates, and establishes holdout test splits. |
-| **Explore** | Exploring Patterns & Correlations | Generates target distributions and Pearson correlation matrices. |
-| **Engineer** | Improving the Features | Evaluates skewness log transforms, rare category grouping, and collinearity. |
-| **Train** | Training Candidate Models | Benchmarks candidate algorithms and dummy baselines on holdout splits. |
-| **Validate** | Checking for Leakage & Sanity | Audits holdout splits, proxy variables, and flags near-perfect score anomalies. |
-| **Explain** | Understanding the Winner | Computes global feature weights and local prediction factor attributions. |
-| **Report** | Building the Final Report | Synthesizes an executive summary and strategic deployment recommendations. |
+| **Understand** | Understanding the data | Inspects rows, columns, missing values, and inferred data types. |
+| **Frame** | Defining the goal | Identifies target variable and frames classification vs regression. |
+| **Prepare** | Preparing the dataset | Prunes IDs/constants, handles missing data, and establishes 80/20 holdout splits. |
+| **Explore** | Exploring patterns | Generates target distributions, feature relationships, and correlation matrices. |
+| **Engineer** | Improving features | Applies log transforms, rare category encoding, and standard scaling on training split. |
+| **Train** | Comparing models | Benchmarks candidate algorithms and dummy baseline on holdout test set. |
+| **Validate** | Checking reliability | Audits holdout split integrity, target proxies, and flags near-perfect scores. |
+| **Explain** | Explaining the result | Computes global feature weights and input schema for inference. |
+| **Report** | Preparing your report | Synthesizes an executive summary and strategic deployment recommendations. |
 
 ---
 
@@ -62,7 +57,7 @@ cd backend
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-*Swagger docs available at [http://localhost:8000/docs](http://localhost:8000/docs).*
+*Swagger documentation available at [http://localhost:8000/docs](http://localhost:8000/docs).*
 
 ### 2. Start the Frontend
 
@@ -73,18 +68,11 @@ npm run dev
 ```
 *Open your browser at [http://localhost:5173](http://localhost:5173).*
 
-### 3. (Optional) Run Ollama Locally
-
-```bash
-ollama run llama3.1:8b
-```
-*(If Ollama is offline, the platform automatically uses its built-in deterministic reasoning engine with zero latency).*
-
 ---
 
-## 4. Testing
+## 4. Automated Testing
 
-Run the automated test suite covering both Fast Automation and Agentic Reasoning:
+Run the deterministic test suite:
 
 ```bash
 cd backend
