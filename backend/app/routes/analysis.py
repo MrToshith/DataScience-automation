@@ -12,7 +12,8 @@ def run_autonomous_pipeline(req: PipelineRunRequest):
         result = PipelineOrchestrator.run_pipeline(
             dataset_id=req.dataset_id,
             target_column=req.target_column,
-            problem_type=req.problem_type
+            problem_type=req.problem_type,
+            run_mode=req.run_mode or "fast"
         )
         return sanitize_for_json(result)
     except FileNotFoundError as e:

@@ -8,6 +8,7 @@ export const PipelineProvider = ({ children }) => {
   const [runResult, setRunResult] = useState(null);
   const [currentTab, setCurrentTab] = useState('upload');
   const [isRunning, setIsRunning] = useState(false);
+  const [runMode, setRunMode] = useState('fast'); // 'fast' | 'agentic'
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [samples, setSamples] = useState([]);
   const [systemStatus, setSystemStatus] = useState(null);
@@ -23,7 +24,7 @@ export const PipelineProvider = ({ children }) => {
     try {
       const [sampleData, sysData] = await Promise.all([
         api.getSamples().catch(() => []),
-        api.getSystemStatus().catch(() => ({ status: 'online', llm: { available: false } }))
+        api.getSystemStatus().catch(() => ({ status: 'online', llm: { available: false, active_model: 'llama3.1:8b' } }))
       ]);
       setSamples(sampleData);
       setSystemStatus(sysData);
@@ -64,22 +65,24 @@ export const PipelineProvider = ({ children }) => {
     }
   };
 
-  const handleRunPipeline = async () => {
+  const handleRunPipeline = async (selectedMode) => {
     if (!profile) return;
+    const mode = selectedMode || runMode || 'fast';
+    setRunMode(mode);
     setError(null);
     setIsRunning(true);
     setActiveStepIndex(0);
 
-    // Realistic visual stage progression while backend executes
+    const stepInterval = mode === 'agentic' ? 800 : 350;
     const interval = setInterval(() => {
       setActiveStepIndex((prev) => (prev < 8 ? prev + 1 : prev));
-    }, 450);
+    }, stepInterval);
 
     try {
       const targetCol = targetColumnOverride || profile.detected_target;
       const pType = problemTypeOverride || profile.detected_problem_type;
 
-      const result = await api.runPipeline(profile.dataset_id, targetCol, pType);
+      const result = await api.runPipeline(profile.dataset_id, targetCol, pType, mode);
       clearInterval(interval);
       setActiveStepIndex(9);
       setRunResult(result);
@@ -111,6 +114,8 @@ export const PipelineProvider = ({ children }) => {
         currentTab,
         setCurrentTab,
         isRunning,
+        runMode,
+        setRunMode,
         activeStepIndex,
         samples,
         systemStatus,

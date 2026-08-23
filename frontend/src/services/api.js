@@ -45,15 +45,16 @@ export const api = {
     return handleResponse(res);
   },
 
-  // Pipeline
-  async runPipeline(datasetId, targetColumn, problemType) {
+  // Pipeline (Supports Fast Automation & Agentic Reasoning)
+  async runPipeline(datasetId, targetColumn, problemType, runMode = 'fast') {
     const res = await fetch(`${API_BASE_URL}/api/pipeline/run`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         dataset_id: datasetId,
         target_column: targetColumn || null,
-        problem_type: problemType || null
+        problem_type: problemType || null,
+        run_mode: runMode || 'fast'
       })
     });
     return handleResponse(res);

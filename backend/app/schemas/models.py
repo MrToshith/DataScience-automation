@@ -36,6 +36,7 @@ class PipelineRunRequest(BaseModel):
     dataset_id: str
     target_column: Optional[str] = None
     problem_type: Optional[str] = None  # 'classification' or 'regression'
+    run_mode: Optional[str] = "fast"  # 'fast' or 'agentic'
 
 
 class PredictRequest(BaseModel):

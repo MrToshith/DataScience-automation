@@ -186,6 +186,12 @@ class ModelingService:
         best_acc = best_model_data["metrics"]["accuracy"]
         improvement_pp = round((best_acc - baseline_acc) * 100, 2)
 
+        # Baseline interpretation
+        if baseline_acc >= 0.90 and improvement_pp < 1.0:
+            baseline_interp = f"The model provides a small +{improvement_pp} percentage points improvement over the naive majority baseline ({baseline_acc*100:.1f}%). Macro F1 ({best_model_data['metrics']['macro_f1']}) serves as the primary metric for assessing balanced class discernment."
+        else:
+            baseline_interp = f"The champion model demonstrates a +{improvement_pp} percentage points accuracy improvement over the naive majority baseline ({baseline_acc*100:.1f}%)."
+
         # Feature Importance
         feature_importance = ExplainabilityService.extract_feature_importance(
             best_pipeline, numeric_features, categorical_features, X_test, y_test
@@ -201,6 +207,7 @@ class ModelingService:
             "models": model_results,
             "best_model": best_model_data,
             "improvement_percentage_points": improvement_pp,
+            "baseline_interpretation": baseline_interp,
             "feature_importance": feature_importance,
             "training_features": {
                 "numeric": numeric_features,
@@ -287,6 +294,7 @@ class ModelingService:
 
         # Error reduction vs baseline
         error_reduction_pct = round(((baseline_rmse - best_model_data["metrics"]["rmse"]) / max(baseline_rmse, 0.0001)) * 100, 2)
+        baseline_interp = f"Champion model reduces prediction error by {error_reduction_pct}% relative to the baseline mean regressor (RMSE: {best_model_data['metrics']['rmse']} vs {baseline_rmse:.2f})."
 
         # Feature Importance
         feature_importance = ExplainabilityService.extract_feature_importance(
@@ -303,6 +311,7 @@ class ModelingService:
             "models": model_results,
             "best_model": best_model_data,
             "error_reduction_percentage": error_reduction_pct,
+            "baseline_interpretation": baseline_interp,
             "feature_importance": feature_importance,
             "training_features": {
                 "numeric": numeric_features,

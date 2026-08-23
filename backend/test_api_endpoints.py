@@ -32,17 +32,33 @@ def run_all_tests():
     assert prof["num_rows"] == 1200
     print(f"[PASS] POST /api/samples/sample_student_performance/load -> Loaded {prof['num_rows']} rows, detected target: '{prof['detected_target']}'")
 
-    # 5. Run Classification Pipeline
+    # 5. Run Fast Automation Pipeline
     r = client.post("/api/pipeline/run", json={
         "dataset_id": "sample_student_performance",
         "target_column": "Academic_Performance",
-        "problem_type": "classification"
+        "problem_type": "classification",
+        "run_mode": "fast"
     })
-    assert r.status_code == 200, f"Pipeline run failed: {r.text}"
+    assert r.status_code == 200, f"Fast pipeline run failed: {r.text}"
     run_clf = r.json()
     run_id_clf = run_clf["run_id"]
     best_clf = run_clf["models"]["best_model"]
-    print(f"[PASS] POST /api/pipeline/run (Classification) -> Run ID: {run_id_clf}, Best Model: {best_clf['model_name']}, Macro F1: {best_clf['metrics']['macro_f1']}")
+    assert run_clf["run_mode"] == "fast"
+    assert len(run_clf["pipeline_stages"]) >= 8
+    print(f"[PASS] POST /api/pipeline/run (Fast Automation) -> Run ID: {run_id_clf}, Best Model: {best_clf['model_name']}, Macro F1: {best_clf['metrics']['macro_f1']}")
+
+    # 5b. Run Agentic Reasoning Pipeline
+    r_agent = client.post("/api/pipeline/run", json={
+        "dataset_id": "sample_student_performance",
+        "target_column": "Academic_Performance",
+        "problem_type": "classification",
+        "run_mode": "agentic"
+    })
+    assert r_agent.status_code == 200, f"Agentic pipeline run failed: {r_agent.text}"
+    run_agentic = r_agent.json()
+    assert run_agentic["run_mode"] == "agentic"
+    assert len(run_agentic["agent_timeline"]) >= 5
+    print(f"[PASS] POST /api/pipeline/run (Agentic Reasoning) -> Run ID: {run_agentic['run_id']}, Agent Decisions: {len(run_agentic['agent_timeline'])}, Model: {run_agentic['agent_model']}")
 
     # 6. Predict on Classification Model
     pred_req = {
